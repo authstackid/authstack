@@ -1,0 +1,36 @@
+# Build output
+bin/
+obj/
+
+# User-specific files
+*.user
+*.suo
+.vs/
+
+# Rider
+.idea/
+
+# VS Code
+.vscode/
+
+# NuGet
+*.nupkg
+*.snupkg
+project.lock.json
+packages/
+
+# Secrets
+appsettings.*.json
+!appsettings.json
+*.env
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# tests
+TestResults
+
+# var
+var

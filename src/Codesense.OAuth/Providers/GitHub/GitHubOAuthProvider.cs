@@ -1,0 +1,96 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Codesense.OAuth.Configuration;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+
+namespace Codesense.OAuth.Providers.GitHub;
+
+public class GitHubOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options) : IOAuthProvider
+{
+    private readonly string _clientId = options.Value.GitHub.ClientId;
+    private readonly string _clientSecret = options.Value.GitHub.ClientSecret;
+
+    public string Name => "github";
+
+    public string BuildAuthorizationUrl(string redirectUri, string state)
+    {
+        var query = QueryString.Create(
+        [
+            KeyValuePair.Create<string, string?>("client_id", _clientId),
+            KeyValuePair.Create<string, string?>("redirect_uri", redirectUri),
+            KeyValuePair.Create<string, string?>("scope", "user:email"),
+            KeyValuePair.Create<string, string?>("state", state)
+        ]);
+        return "https://github.com/login/oauth/authorize" + query;
+    }
+
+    public async Task<OAuthUserInfo> ExchangeCodeAsync(string code, string redirectUri)
+    {
+        var client = http.CreateClient();
+
+        using var tokenRequest = new HttpRequestMessage(
+            HttpMethod.Post, "https://github.com/login/oauth/access_token");
+        tokenRequest.Headers.Accept.ParseAdd("application/json");
+        tokenRequest.Content = new FormUrlEncodedContent(
+        [
+            KeyValuePair.Create("client_id", _clientId),
+            KeyValuePair.Create("client_secret", _clientSecret),
+            KeyValuePair.Create("code", code),
+            KeyValuePair.Create("redirect_uri", redirectUri)
+        ]);
+
+        var tokenResponse = await client.SendAsync(tokenRequest);
+        tokenResponse.EnsureSuccessStatusCode();
+        var tokenJson = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var accessToken = tokenJson.GetProperty("access_token").GetString()
+            ?? throw new InvalidOperationException("GitHub token response missing access_token.");
+
+        using var profileRequest = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/user");
+        profileRequest.Headers.Authorization = new("token", accessToken);
+        profileRequest.Headers.UserAgent.ParseAdd("Codesense.OAuth/1.0");
+
+        var profileResponse = await client.SendAsync(profileRequest);
+        profileResponse.EnsureSuccessStatusCode();
+        var profile = await profileResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+        var name = profile.TryGetProperty("name", out var n) && n.ValueKind != JsonValueKind.Null
+            ? n.GetString() ?? string.Empty
+            : profile.GetProperty("login").GetString() ?? string.Empty;
+
+        string? email = null;
+        if (profile.TryGetProperty("email", out var e) && e.ValueKind != JsonValueKind.Null)
+            email = e.GetString();
+
+        if (string.IsNullOrEmpty(email))
+        {
+            using var emailsRequest = new HttpRequestMessage(
+                HttpMethod.Get, "https://api.github.com/user/emails");
+            emailsRequest.Headers.Authorization = new("token", accessToken);
+            emailsRequest.Headers.UserAgent.ParseAdd("Codesense.OAuth/1.0");
+
+            var emailsResponse = await client.SendAsync(emailsRequest);
+            emailsResponse.EnsureSuccessStatusCode();
+            var emailsJson = await emailsResponse.Content.ReadFromJsonAsync<JsonElement>();
+
+            email = emailsJson.EnumerateArray()
+                .Where(entry =>
+                    entry.TryGetProperty("primary", out var p) && p.GetBoolean() &&
+                    entry.TryGetProperty("verified", out var v) && v.GetBoolean())
+                .Select(entry => entry.GetProperty("email").GetString())
+                .FirstOrDefault();
+        }
+
+        if (string.IsNullOrEmpty(email))
+            throw new InvalidOperationException(
+                "Could not retrieve a verified email from GitHub. " +
+                "Please set a public primary email in your GitHub account settings.");
+
+        if (email.Contains("noreply.github.com", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "GitHub noreply email addresses are not accepted. " +
+                "Please set a public primary email in your GitHub account settings.");
+
+        return new OAuthUserInfo(email, name);
+    }
+}
