@@ -56,15 +56,8 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IUserStore, DynamoUserStore>();
         builder.Services.AddScoped<ISessionStore, DynamoSessionStore>();
 
-        // Only register IAuthStateStore if extension flow is enabled
-        builder.Services.AddScoped<IAuthStateStore>(sp =>
-        {
-            var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OAuthOptions>>().Value;
-            if (!opts.Flows.HasFlag(AuthFlows.Extension))
-                throw new InvalidOperationException(
-                    "IAuthStateStore was resolved but AuthFlows.Extension is not enabled.");
-            return new DynamoAuthStateStore(sp.GetRequiredService<DynamoAuthDb>());
-        });
+        // IAuthStateStore is required for both the web nonce-exchange flow and the extension flow
+        builder.Services.AddScoped<IAuthStateStore, DynamoAuthStateStore>();
 
         return builder;
     }

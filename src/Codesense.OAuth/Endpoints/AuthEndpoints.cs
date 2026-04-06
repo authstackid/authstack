@@ -46,7 +46,7 @@ public static class AuthEndpoints
             IAuthService auth,
             IUserStore users,
             ISessionStore sessions,
-            IAuthStateStore? authStates,
+            IAuthStateStore authStates,
             IAuthHooks hooks,
             IOptions<OAuthOptions> options,
             HttpRequest request) =>
@@ -84,17 +84,16 @@ public static class AuthEndpoints
             // Extension flow: write tokens to AuthState, redirect to /ext-connected
             if (payload.ExtState is not null)
             {
-                if (authStates is null)
-                    return Results.BadRequest(new { message = "Extension flow is not enabled." });
-
                 await authStates.CompleteAsync(payload.ExtState, user.UserId, refreshToken);
                 return Results.Redirect($"{frontendBase}/#/ext-connected?state={Uri.EscapeDataString(payload.ExtState)}");
             }
 
-            // Web flow: redirect to SPA with tokens in URL fragment
-            var accessToken = auth.IssueAccessToken(user);
-            var query = $"accessToken={Uri.EscapeDataString(accessToken)}&refreshToken={Uri.EscapeDataString(refreshToken)}";
-            return Results.Redirect($"{frontendBase}/#/auth/callback?{query}");
+            // Web flow: one-time nonce exchange — tokens are never placed in the browser URL.
+            // The nonce is stored in AuthState (10-minute TTL) and consumed by GET /auth/exchange.
+            var nonce = auth.CreateRefreshToken();
+            await authStates.CreateAsync(nonce);
+            await authStates.CompleteAsync(nonce, user.UserId, refreshToken);
+            return Results.Redirect($"{frontendBase}/#/auth/callback?nonce={Uri.EscapeDataString(nonce)}");
         });
 
         // POST /refresh
