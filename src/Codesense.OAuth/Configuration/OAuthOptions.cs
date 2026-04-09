@@ -1,3 +1,5 @@
+using Codesense.OAuth.Providers.Microsoft;
+
 namespace Codesense.OAuth.Configuration;
 
 public class OAuthOptions
@@ -22,6 +24,6 @@ public class OAuthOptions
     public string FrontendUrl { get; set; } = string.Empty;
 
     public ProviderOptions Google { get; set; } = new();
-    public ProviderOptions Microsoft { get; set; } = new();
+    public MicrosoftProviderOptions Microsoft { get; set; } = new();
     public ProviderOptions GitHub { get; set; } = new();
 }

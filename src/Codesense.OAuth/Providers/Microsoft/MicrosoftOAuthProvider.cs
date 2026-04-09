@@ -11,24 +11,44 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Codesense.OAuth.Providers.Microsoft;
 
-public class MicrosoftOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options, ILogger<MicrosoftOAuthProvider>? logger = null) : IOAuthProvider
+public class MicrosoftOAuthProvider : IOAuthProvider
 {
-    private readonly string _clientId = options.Value.Microsoft.ClientId;
-    private readonly string _clientSecret = options.Value.Microsoft.ClientSecret;
-    private readonly ILogger<MicrosoftOAuthProvider>? _logger = logger;
-    private readonly HttpClient _httpClient = http.CreateClient();
-    
-    // Cache the OpenID Connect configuration metadata for 24 hours to avoid repeated HTTP calls
-    private static readonly ConfigurationManager<OpenIdConnectConfiguration> _configManager =
-        new ConfigurationManager<OpenIdConnectConfiguration>(
-            "https://login.microsoftonline.com/common/.well-known/openid-configuration",
+    private readonly string _clientId;
+    private readonly string _clientSecret;
+    private readonly MicrosoftProviderOptions _microsoftOptions;
+    private readonly ILogger<MicrosoftOAuthProvider>? _logger;
+    private readonly IHttpClientFactory _http;
+    private readonly ConfigurationManager<OpenIdConnectConfiguration> _configManager;
+
+    public MicrosoftOAuthProvider(
+        IHttpClientFactory http,
+        IOptions<OAuthOptions> options,
+        ILogger<MicrosoftOAuthProvider>? logger = null)
+    {
+        _clientId = options.Value.Microsoft.ClientId;
+        _clientSecret = options.Value.Microsoft.ClientSecret;
+        _microsoftOptions = options.Value.Microsoft;
+        _logger = logger;
+        _http = http;
+
+        var metadataAddress = _microsoftOptions.GetMetadataAddress();
+        _configManager = new ConfigurationManager<OpenIdConnectConfiguration>(
+            metadataAddress,
             new OpenIdConnectConfigurationRetriever(),
-            new HttpDocumentRetriever(new HttpClient { Timeout = TimeSpan.FromSeconds(10)  })
+            new HttpDocumentRetriever(new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(_microsoftOptions.HttpTimeoutSeconds)
+            })
         )
         {
-            AutomaticRefreshInterval = TimeSpan.FromHours(24),
-            RefreshInterval = TimeSpan.FromHours(1)
+            AutomaticRefreshInterval = TimeSpan.FromHours(_microsoftOptions.MetadataRefreshIntervalHours),
+            RefreshInterval = TimeSpan.FromHours(_microsoftOptions.MetadataCacheHours)
         };
+
+        _logger?.LogInformation(
+            "Microsoft OAuth provider initialized. Metadata: {MetadataAddress}",
+            metadataAddress);
+    }
 
     public string Name => "microsoft";
 
@@ -43,15 +63,15 @@ public class MicrosoftOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptio
             KeyValuePair.Create<string, string?>("state", state),
             KeyValuePair.Create<string, string?>("response_mode", "query")
         ]);
-        return "https://login.microsoftonline.com/common/oauth2/v2.0/authorize" + query;
+        return _microsoftOptions.GetAuthorizationEndpoint() + query;
     }
 
     public async Task<OAuthUserInfo> ExchangeCodeAsync(string code, string redirectUri)
     {
-        var client = _httpClient;
+        var client = _http.CreateClient();
 
         var tokenResponse = await client.PostAsync(
-            "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            _microsoftOptions.GetTokenEndpoint(),
             new FormUrlEncodedContent(
             [
                 KeyValuePair.Create("code", code),
@@ -67,30 +87,37 @@ public class MicrosoftOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptio
         var idToken = tokenJson.GetProperty("id_token").GetString()
             ?? throw new InvalidOperationException("Microsoft token response missing id_token.");
 
-        // Validate id_token signature and claims using OpenID Connect configuration
         try
         {
             var openIdConfig = await _configManager.GetConfigurationAsync(CancellationToken.None);
-            
-            var tokenValidationParameters = new TokenValidationParameters
+
+            var validationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = "https://login.microsoftonline.com/common/v2.0",
-                
+                IssuerValidator = (issuer, _, _) =>
+                {
+                    // Accept v2.0 (https://login.microsoftonline.com/{tenant}/v2.0)
+                    // and v1.0 legacy (https://sts.windows.net/{tenantId}/) issuer formats
+                    if ((issuer.StartsWith("https://login.microsoftonline.com/", StringComparison.OrdinalIgnoreCase) &&
+                         issuer.EndsWith("/v2.0", StringComparison.OrdinalIgnoreCase)) ||
+                        (issuer.StartsWith("https://sts.windows.net/", StringComparison.OrdinalIgnoreCase) &&
+                         issuer.EndsWith("/", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return issuer;
+                    }
+                    throw new SecurityTokenInvalidIssuerException($"Invalid issuer: {issuer}");
+                },
                 ValidateAudience = true,
                 ValidAudience = _clientId,
-                
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromSeconds(60),
-                
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKeys = openIdConfig.SigningKeys,
-                
                 RequireSignedTokens = true
             };
 
             var handler = new JwtSecurityTokenHandler();
-            var principal = handler.ValidateToken(idToken, tokenValidationParameters, out SecurityToken validatedToken);
+            handler.ValidateToken(idToken, validationParameters, out var validatedToken);
 
             if (validatedToken is not JwtSecurityToken jwt)
                 throw new InvalidOperationException("Token validation did not return a valid JWT.");
@@ -100,32 +127,24 @@ public class MicrosoftOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptio
                 ?? throw new InvalidOperationException("Microsoft id_token missing email claim.");
 
             var name = jwt.Claims.FirstOrDefault(c => c.Type == "name")?.Value ?? email;
-
             return new OAuthUserInfo(email, name);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _logger?.LogError(ex, "Network error fetching Microsoft OpenID configuration");
+            throw new InvalidOperationException("Failed to fetch Microsoft OpenID configuration due to network error.", ex);
         }
         catch (SecurityTokenException ex)
         {
-            _logger?.LogError(ex, "Microsoft id_token signature validation failed");
-            throw new InvalidOperationException("Microsoft id_token signature validation failed.", ex);
+            _logger?.LogError(ex, "Microsoft id_token validation failed");
+            throw new InvalidOperationException("Microsoft id_token validation failed.", ex);
         }
     }
 
-    /// <summary>
-    /// Attempts to revoke a token with Microsoft.
-    /// Note: The token stored in Codesense.OAuth is an internal refresh token, not Microsoft's access/refresh token.
-    /// To fully support provider-side revocation, consuming applications should store Microsoft's refresh token
-    /// separately and implement revocation via IAuthHooks.OnSignedOutAsync.
-    /// 
-    /// See: https://learn.microsoft.com/en-us/azure/active-directory/develop/v2-protocols-oauth-code#refresh-the-access-token
-    /// </summary>
-    public async Task RevokeTokenAsync(string refreshToken)
+    public Task RevokeTokenAsync(string refreshToken)
     {
-        _logger?.LogInformation("Microsoft token revocation called for refresh token. " +
-            "Provider-side revocation requires access to Microsoft's refresh token. " +
-            "Ensure your application stores Microsoft tokens separately if provider-side revocation is required.");
-        
-        // Token revocation at provider level would require storing Microsoft's refresh token,
-        // which the current architecture doesn't do. The consuming app should handle this via IAuthHooks.
-        await Task.CompletedTask;
+        _logger?.LogInformation(
+            "Microsoft token revocation called. Provider-side revocation requires storing Microsoft's refresh token separately.");
+        return Task.CompletedTask;
     }
 }

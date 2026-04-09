@@ -41,7 +41,10 @@ public static class ServiceCollectionExtensions
         if (opts.Google.IsConfigured)
             services.AddScoped<IOAuthProvider, GoogleOAuthProvider>();
         if (opts.Microsoft.IsConfigured)
-            services.AddScoped<IOAuthProvider, MicrosoftOAuthProvider>();
+            // Singleton so the ConfigurationManager<OpenIdConnectConfiguration> (and its JWKS cache)
+            // survives across requests. All dependencies (IHttpClientFactory, IOptions, ILogger) support
+            // singleton lifetime.
+            services.AddSingleton<IOAuthProvider, MicrosoftOAuthProvider>();
         if (opts.GitHub.IsConfigured)
             services.AddScoped<IOAuthProvider, GitHubOAuthProvider>();
 
