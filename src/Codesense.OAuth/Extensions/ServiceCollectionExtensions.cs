@@ -10,6 +10,7 @@ using Codesense.OAuth.Storage.Dynamo;
 using Codesense.OAuth.Storage.InMemory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Codesense.OAuth.Extensions;
 
@@ -22,6 +23,10 @@ public static class ServiceCollectionExtensions
         IConfiguration configuration)
     {
         services.Configure<OAuthOptions>(configuration.GetSection(OAuthOptions.SectionName));
+
+        // Fail fast at startup if required options are missing or insecure.
+        services.AddSingleton<IValidateOptions<OAuthOptions>, OAuthOptionsValidator>();
+        services.AddOptions<OAuthOptions>().ValidateOnStart();
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddHttpClient();
@@ -46,18 +51,20 @@ public static class ServiceCollectionExtensions
         return new OAuthBuilder(services);
     }
 
-    /// <summary>Adds DynamoDB-backed storage. Configures table prefix from the provided action.</summary>
+    /// <summary>Adds DynamoDB-backed storage. Configures table prefix from the provided action.
+    /// DynamoDB stores are registered as singletons because they are stateless wrappers around
+    /// the DynamoDB client — consistent with InMemory stores and independent of the request scope.</summary>
     public static OAuthBuilder AddDynamoStores(
         this OAuthBuilder builder,
         Action<DynamoOptions> configure)
     {
         builder.Services.Configure(configure);
-        builder.Services.AddScoped<DynamoAuthDb>();
-        builder.Services.AddScoped<IUserStore, DynamoUserStore>();
-        builder.Services.AddScoped<ISessionStore, DynamoSessionStore>();
+        builder.Services.AddSingleton<DynamoAuthDb>();
+        builder.Services.AddSingleton<IUserStore, DynamoUserStore>();
+        builder.Services.AddSingleton<ISessionStore, DynamoSessionStore>();
 
         // IAuthStateStore is required for both the web nonce-exchange flow and the extension flow
-        builder.Services.AddScoped<IAuthStateStore, DynamoAuthStateStore>();
+        builder.Services.AddSingleton<IAuthStateStore, DynamoAuthStateStore>();
 
         return builder;
     }

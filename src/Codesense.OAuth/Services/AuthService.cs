@@ -75,7 +75,7 @@ public class AuthService(IOptions<OAuthOptions> options) : IAuthService
             ]),
             Expires = DateTime.UtcNow.AddMinutes(_options.AccessTokenMinutes),
             Issuer = _options.JwtIssuer,
-            Audience = _options.JwtAudience,
+            Audience = string.IsNullOrEmpty(_options.JwtAudience) ? null : _options.JwtAudience,
             SigningCredentials = new SigningCredentials(_key, SecurityAlgorithms.HmacSha256)
         };
         return _handler.CreateEncodedJwt(descriptor);

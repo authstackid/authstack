@@ -52,4 +52,36 @@ public class InMemoryAuthStateStoreTests
         var result = await _sut.GetAsync("state-token-1");
         Assert.Null(result);
     }
+
+    [Fact]
+    public async Task GetAsync_AfterTtlExpiry_ReturnsNull()
+    {
+        // Create a state token and then manually expire it by overwriting it
+        // via the private field — we do this through the public API: create, complete,
+        // then leverage a subclass that injects a past TTL.
+        var sut = new ExpiredAuthStateStore();
+        await sut.CreateAsync("expired-token");
+
+        var result = await sut.GetAsync("expired-token");
+        Assert.Null(result);
+    }
+}
+
+/// <summary>Test-only subclass that creates auth states with an already-past TTL.</summary>
+file class ExpiredAuthStateStore : InMemoryAuthStateStore
+{
+    public new Task CreateAsync(string stateToken)
+    {
+        // Use reflection to inject a state with a TTL in the past
+        var statesField = typeof(InMemoryAuthStateStore)
+            .GetField("_states", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var states = (System.Collections.Concurrent.ConcurrentDictionary<string, Codesense.OAuth.Models.AuthState>)statesField.GetValue(this)!;
+        states[stateToken] = new Codesense.OAuth.Models.AuthState
+        {
+            StateToken = stateToken,
+            Ttl = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds(), // already expired
+            CreatedAt = DateTimeOffset.UtcNow.ToString("O")
+        };
+        return Task.CompletedTask;
+    }
 }

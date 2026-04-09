@@ -1,11 +1,12 @@
+using System.Collections.Concurrent;
 using Codesense.OAuth.Models;
 
 namespace Codesense.OAuth.Storage.InMemory;
 
 public class InMemoryUserStore : IUserStore
 {
-    private readonly Dictionary<string, User> _byId = [];
-    private readonly Dictionary<string, User> _byEmail = [];
+    private readonly ConcurrentDictionary<string, User> _byId = new();
+    private readonly ConcurrentDictionary<string, User> _byEmail = new();
 
     public Task<User?> GetAsync(string userId) =>
         Task.FromResult(_byId.GetValueOrDefault(userId));
@@ -18,5 +19,24 @@ public class InMemoryUserStore : IUserStore
         _byId[user.UserId] = user;
         _byEmail[user.Email.ToLowerInvariant()] = user;
         return Task.CompletedTask;
+    }
+
+    public Task<(User user, bool isNew)> GetOrCreateAsync(string email, Func<User> factory)
+    {
+        var normalizedEmail = email.ToLowerInvariant();
+        var isNew = false;
+        
+        var user = _byEmail.AddOrUpdate(
+            normalizedEmail,
+            _ => {
+                var newUser = factory();
+                _byId[newUser.UserId] = newUser;
+                isNew = true;
+                return newUser;
+            },
+            (_, existing) => existing
+        );
+        
+        return Task.FromResult((user, isNew));
     }
 }

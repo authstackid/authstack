@@ -2,14 +2,16 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Codesense.OAuth.Configuration;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Codesense.OAuth.Providers.Google;
 
-public class GoogleOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options) : IOAuthProvider
+public class GoogleOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options, ILogger<GoogleOAuthProvider>? logger = null) : IOAuthProvider
 {
     private readonly string _clientId = options.Value.Google.ClientId;
     private readonly string _clientSecret = options.Value.Google.ClientSecret;
+    private readonly ILogger<GoogleOAuthProvider>? _logger = logger;
 
     public string Name => "google";
 
@@ -64,5 +66,24 @@ public class GoogleOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions>
         var name = profile.TryGetProperty("name", out var n) ? n.GetString() ?? email : email;
 
         return new OAuthUserInfo(email, name);
+    }
+
+    /// <summary>
+    /// Attempts to revoke a token with Google.
+    /// Note: The token stored in Codesense.OAuth is an internal refresh token, not Google's access/refresh token.
+    /// To fully support provider-side revocation, consuming applications should store Google's refresh token
+    /// separately and implement revocation via IAuthHooks.OnSignedOutAsync.
+    /// 
+    /// See: https://developers.google.com/identity/protocols/oauth2/web-server#offline
+    /// </summary>
+    public async Task RevokeTokenAsync(string refreshToken)
+    {
+        _logger?.LogInformation("Google token revocation called for refresh token. " +
+            "Provider-side revocation requires access to Google's refresh token. " +
+            "Ensure your application stores Google tokens separately if provider-side revocation is required.");
+        
+        // Token revocation at provider level would require storing Google's refresh token,
+        // which the current architecture doesn't do. The consuming app should handle this via IAuthHooks.
+        await Task.CompletedTask;
     }
 }

@@ -20,6 +20,24 @@ internal class DynamoUserStore(DynamoAuthDb db) : IUserStore
 
     public Task SaveAsync(User user) =>
         db.SaveAsync(ToEntity(user));
+    
+    public async Task<(User user, bool isNew)> GetOrCreateAsync(string email, Func<User> factory)
+    {
+        // Check if user exists
+        var existing = await GetByEmailAsync(email);
+        if (existing is not null)
+            return (existing, false);
+        
+        // Create new user
+        var newUser = factory();
+        await SaveAsync(newUser);
+        
+        // Verify we created it (not a repeat if another request beat us to it)
+        var verified = await GetByEmailAsync(email);
+        var isNew = verified?.UserId == newUser.UserId;
+        
+        return (verified ?? newUser, isNew);
+    }
 
     private static User ToModel(UserEntity e) => new()
     {

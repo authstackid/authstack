@@ -7,15 +7,22 @@ internal class DynamoAuthStateStore(DynamoAuthDb db) : IAuthStateStore
 {
     private const int TtlMinutes = 10;
 
-    public Task CreateAsync(string stateToken)
+    public async Task CreateAsync(string stateToken)
     {
+        // Check for existing state token to prevent duplicate/replay attacks
+        var existing = await db.GetAsync<AuthStateEntity>(stateToken);
+        if (existing is not null)
+            throw new InvalidOperationException($"State token '{stateToken}' already exists. Possible duplicate or replay attempt.");
+        
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(TtlMinutes);
         var entity = new AuthStateEntity
         {
             StateToken = stateToken,
-            Ttl = DateTimeOffset.UtcNow.AddMinutes(TtlMinutes).ToUnixTimeSeconds(),
+            ExpiresAt = expiresAt.ToString("O"),
+            Ttl = expiresAt.ToUnixTimeSeconds(),
             CreatedAt = DateTimeOffset.UtcNow.ToString("O")
         };
-        return db.SaveAsync(entity);
+        await db.SaveAsync(entity);
     }
 
     public async Task<AuthState?> GetAsync(string stateToken)
@@ -42,6 +49,7 @@ internal class DynamoAuthStateStore(DynamoAuthDb db) : IAuthStateStore
         StateToken = e.StateToken,
         UserId = e.UserId,
         RefreshToken = e.RefreshToken,
+        ExpiresAt = e.ExpiresAt,
         Ttl = e.Ttl,
         CreatedAt = e.CreatedAt
     };

@@ -35,4 +35,23 @@ public class LoginEndpointTests
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Login_MissingProvider_ReturnsBadRequest()
+    {
+        await using var web = await TestWebApp.CreateAsync();
+        var response = await web.Client.GetAsync("/api/v1/auth/login");
+
+        // ASP.NET model binding fails when required parameter is missing
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_EmptyProvider_ReturnsBadRequest()
+    {
+        await using var web = await TestWebApp.CreateAsync();
+        var response = await web.Client.GetAsync("/api/v1/auth/login?provider=");
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

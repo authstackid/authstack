@@ -2,14 +2,16 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Codesense.OAuth.Configuration;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Codesense.OAuth.Providers.GitHub;
 
-public class GitHubOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options) : IOAuthProvider
+public class GitHubOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions> options, ILogger<GitHubOAuthProvider>? logger = null) : IOAuthProvider
 {
     private readonly string _clientId = options.Value.GitHub.ClientId;
     private readonly string _clientSecret = options.Value.GitHub.ClientSecret;
+    private readonly ILogger<GitHubOAuthProvider>? _logger = logger;
 
     public string Name => "github";
 
@@ -92,5 +94,22 @@ public class GitHubOAuthProvider(IHttpClientFactory http, IOptions<OAuthOptions>
                 "Please set a public primary email in your GitHub account settings.");
 
         return new OAuthUserInfo(email, name);
+    }
+
+    /// <summary>
+    /// Attempts to revoke a token with GitHub.
+    /// Note: The token stored in Codesense.OAuth is an internal refresh token, not GitHub's access token.
+    /// To fully support provider-side revocation, consuming applications should store and manage
+    /// GitHub's access tokens separately, or implement custom revocation via IAuthHooks.OnSignedOutAsync.
+    /// </summary>
+    public async Task RevokeTokenAsync(string refreshToken)
+    {
+        _logger?.LogInformation("GitHub token revocation called for refresh token. " +
+            "Provider-side revocation requires access to GitHub's access token. " +
+            "Ensure your application stores GitHub tokens separately if provider-side revocation is required.");
+        
+        // Token revocation at provider level would require storing GitHub's access token,
+        // which the current architecture doesn't do. The consuming app should handle this via IAuthHooks.
+        await Task.CompletedTask;
     }
 }

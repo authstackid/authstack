@@ -20,11 +20,15 @@ public class TestWebApp : IAsyncDisposable
     /// <summary>Shared hooks instance — registered as singleton so all scopes share it.</summary>
     public TestAuthHooks Hooks { get; }
 
-    private TestWebApp(WebApplication app, HttpClient client, TestAuthHooks hooks)
+    /// <summary>Shared provider instance — registered as singleton so tests can configure it.</summary>
+    public TestOAuthProvider Provider { get; }
+
+    private TestWebApp(WebApplication app, HttpClient client, TestAuthHooks hooks, TestOAuthProvider provider)
     {
         _app = app;
         Client = client;
         Hooks = hooks;
+        Provider = provider;
     }
 
     public static async Task<TestWebApp> CreateAsync(
@@ -32,6 +36,7 @@ public class TestWebApp : IAsyncDisposable
         bool includeTestProvider = true)
     {
         var hooks = new TestAuthHooks();
+        var provider = new TestOAuthProvider();
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -57,14 +62,14 @@ public class TestWebApp : IAsyncDisposable
         builder.Services.AddSingleton<IAuthHooks>(hooks);
 
         if (includeTestProvider)
-            builder.Services.AddScoped<IOAuthProvider, TestOAuthProvider>();
+            builder.Services.AddSingleton<IOAuthProvider>(provider);
 
         var app = builder.Build();
         app.MapOAuthRoutes();
         await app.StartAsync();
 
         var client = app.GetTestClient();
-        return new TestWebApp(app, client, hooks);
+        return new TestWebApp(app, client, hooks, provider);
     }
 
     public IServiceScope GetServiceScope() => _app.Services.CreateScope();

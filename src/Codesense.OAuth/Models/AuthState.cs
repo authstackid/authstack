@@ -7,6 +7,16 @@ public class AuthState
     public string StateToken { get; set; } = string.Empty;
     public string? UserId { get; set; }
     public string? RefreshToken { get; set; }
+
+    /// <summary>ISO-8601 formatted expiration time (matches Session.ExpiresAt format for consistency).
+    /// The expiry time is computed by stores based on their configured TTL policy.</summary>
+    public string ExpiresAt { get; set; } = string.Empty;
+
+    /// <summary>Unix timestamp (seconds) when this auth state expires.
+    /// This is a store implementation detail (required by DynamoDB TTL) and not intended
+    /// for public use. Consuming applications should not access this directly.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public long Ttl { get; set; }
+
     public string CreatedAt { get; set; } = string.Empty;
 }

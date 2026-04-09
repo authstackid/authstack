@@ -9,12 +9,13 @@ internal class DynamoSessionStore(DynamoAuthDb db, IOptions<OAuthOptions> option
 {
     private readonly int _refreshTokenDays = options.Value.RefreshTokenDays;
 
-    public async Task<Session> CreateAsync(string userId, string refreshToken)
+    public async Task<Session> CreateAsync(string userId, string refreshToken, string provider)
     {
         var session = new Session
         {
             RefreshToken = refreshToken,
             UserId = userId,
+            Provider = provider,
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(_refreshTokenDays).ToString("O"),
             CreatedAt = DateTimeOffset.UtcNow.ToString("O")
         };
@@ -35,6 +36,7 @@ internal class DynamoSessionStore(DynamoAuthDb db, IOptions<OAuthOptions> option
     {
         RefreshToken = e.RefreshToken,
         UserId = e.UserId,
+        Provider = e.Provider,
         ExpiresAt = e.ExpiresAt,
         CreatedAt = e.CreatedAt
     };
@@ -43,6 +45,7 @@ internal class DynamoSessionStore(DynamoAuthDb db, IOptions<OAuthOptions> option
     {
         RefreshToken = s.RefreshToken,
         UserId = s.UserId,
+        Provider = s.Provider,
         ExpiresAt = s.ExpiresAt,
         CreatedAt = s.CreatedAt
     };

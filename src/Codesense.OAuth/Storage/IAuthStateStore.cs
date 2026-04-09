@@ -2,8 +2,8 @@ using Codesense.OAuth.Models;
 
 namespace Codesense.OAuth.Storage;
 
-/// <summary>Persistence for transient extension OAuth flow state.
-/// Only required when <see cref="Configuration.AuthFlows.Extension"/> is enabled.</summary>
+/// <summary>Persistence for transient OAuth flow state.
+/// Used by the web nonce-exchange flow (always required) and the extension polling flow.</summary>
 public interface IAuthStateStore
 {
     Task CreateAsync(string stateToken);

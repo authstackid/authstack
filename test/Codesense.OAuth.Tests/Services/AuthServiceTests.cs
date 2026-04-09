@@ -112,4 +112,100 @@ public class AuthServiceTests
         Assert.DoesNotContain("/", token);
         Assert.DoesNotContain("=", token);
     }
+
+    [Fact]
+    public void IssueAccessToken_IncludesAudience()
+    {
+        var options = Options.Create(new OAuthOptions
+        {
+            JwtSecret = "test-secret-must-be-at-least-32-chars!!",
+            JwtIssuer = "test-issuer",
+            JwtAudience = "test-audience",
+            AccessTokenMinutes = 15
+        });
+        var sut = new AuthService(options);
+
+        var user = new User
+        {
+            UserId = "user-1",
+            Email = "test@example.com",
+            DisplayName = "Test User"
+        };
+
+        var token = sut.IssueAccessToken(user);
+
+        var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(token);
+
+        Assert.Equal("test-audience", Assert.Single(jwt.Audiences));
+    }
+
+    [Fact]
+    public void IssueAccessToken_WithoutAudience_OmitsAudienceClaim()
+    {
+        var options = Options.Create(new OAuthOptions
+        {
+            JwtSecret = "test-secret-must-be-at-least-32-chars!!",
+            JwtIssuer = "test-issuer",
+            JwtAudience = "", // Empty
+            AccessTokenMinutes = 15
+        });
+        var sut = new AuthService(options);
+
+        var user = new User
+        {
+            UserId = "user-1",
+            Email = "test@example.com",
+            DisplayName = "Test User"
+        };
+
+        var token = sut.IssueAccessToken(user);
+
+        var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(token);
+
+        Assert.Empty(jwt.Audiences);
+    }
+
+    [Fact]
+    public void IssueAccessToken_HasCorrectExpiryWindow()
+    {
+        var options = Options.Create(new OAuthOptions
+        {
+            JwtSecret = "test-secret-must-be-at-least-32-chars!!",
+            JwtIssuer = "test-issuer",
+            AccessTokenMinutes = 15
+        });
+        var sut = new AuthService(options);
+
+        var user = new User
+        {
+            UserId = "user-1",
+            Email = "test@example.com",
+            DisplayName = "Test User"
+        };
+
+        var beforeIssue = DateTimeOffset.UtcNow;
+        var token = sut.IssueAccessToken(user);
+        var afterIssue = DateTimeOffset.UtcNow;
+
+        var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(token);
+
+        var iatClaim = jwt.Claims.First(c => c.Type == "iat");
+        var expClaim = jwt.Claims.First(c => c.Type == "exp");
+
+        var iat = DateTimeOffset.FromUnixTimeSeconds(long.Parse(iatClaim.Value));
+        var exp = DateTimeOffset.FromUnixTimeSeconds(long.Parse(expClaim.Value));
+
+        // iat should be close to before/after issue (within 10 seconds)
+        Assert.True(iat >= beforeIssue.AddSeconds(-1) && iat <= afterIssue.AddSeconds(1),
+            $"iat {iat} should be near issue time");
+
+        // exp - iat should be 15 minutes (± 10 seconds for clock skew)
+        var expirySeconds = exp.ToUnixTimeSeconds() - iat.ToUnixTimeSeconds();
+        var expectedSeconds = 15 * 60;
+        Assert.True(expirySeconds >= expectedSeconds - 10 && expirySeconds <= expectedSeconds + 10,
+            $"Expiry window {expirySeconds}s should be ~900s (15 minutes)");
+    }
 }

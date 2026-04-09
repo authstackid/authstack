@@ -14,6 +14,9 @@ internal class AuthStateEntity
     [DynamoDBProperty("refreshToken")]
     public string? RefreshToken { get; set; }
 
+    [DynamoDBProperty("expiresAt")]
+    public string ExpiresAt { get; set; } = string.Empty;
+
     [DynamoDBProperty("ttl")]
     public long Ttl { get; set; }
 

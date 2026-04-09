@@ -9,7 +9,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using RefreshRequest = Codesense.OAuth.Models.RefreshRequest;
+using LogoutRequest = Codesense.OAuth.Models.LogoutRequest;
 
 namespace Codesense.OAuth.Endpoints;
 
@@ -29,12 +32,15 @@ public static class AuthEndpoints
             IOptions<OAuthOptions> options,
             HttpRequest request) =>
         {
+            if (string.IsNullOrWhiteSpace(provider))
+                return Results.BadRequest(new { message = "provider is required." });
+
             var oauthProvider = GetProvider(providers, provider);
             if (oauthProvider is null)
                 return Results.BadRequest(new { message = $"Unknown provider '{provider}'." });
 
             var state = auth.CreateStateToken(provider);
-            var callbackUri = BuildCallbackUri(options.Value, request);
+            var callbackUri = BuildCallbackUri(options.Value, request, prefix);
             return Results.Redirect(oauthProvider.BuildAuthorizationUrl(callbackUri, state));
         });
 
@@ -49,7 +55,8 @@ public static class AuthEndpoints
             IAuthStateStore authStates,
             IAuthHooks hooks,
             IOptions<OAuthOptions> options,
-            HttpRequest request) =>
+            HttpRequest request,
+            ILogger<AuthService> logger) =>
         {
             StateTokenPayload payload;
             try { payload = auth.ValidateStateToken(state); }
@@ -63,21 +70,22 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = $"Unknown provider '{payload.Provider}' in state token." });
 
             OAuthUserInfo userInfo;
-            try { userInfo = await oauthProvider.ExchangeCodeAsync(code, BuildCallbackUri(options.Value, request)); }
+            try { userInfo = await oauthProvider.ExchangeCodeAsync(code, BuildCallbackUri(options.Value, request, prefix)); }
             catch (InvalidOperationException ex)
             {
                 return Results.BadRequest(new { message = ex.Message });
             }
             catch (Exception ex)
             {
-                return Results.Problem(detail: ex.Message, statusCode: 502, title: "OAuth exchange failed.");
+                logger.LogError(ex, "OAuth provider error during code exchange for provider {Provider}", payload.Provider);
+                return Results.Problem(detail: "An upstream error occurred.", statusCode: 502, title: "OAuth exchange failed.");
             }
 
             var (user, isNew) = await UpsertUserAsync(users, userInfo, payload.Provider);
             await hooks.OnSignedInAsync(user, isNew);
 
             var refreshToken = auth.CreateRefreshToken();
-            await sessions.CreateAsync(user.UserId, refreshToken);
+            await sessions.CreateAsync(user.UserId, refreshToken, payload.Provider);
 
             var frontendBase = BuildFrontendBase(options.Value, request);
 
@@ -107,7 +115,9 @@ public static class AuthEndpoints
             if (session is null)
                 return Results.Unauthorized();
 
-            if (DateTimeOffset.Parse(session.ExpiresAt) < DateTimeOffset.UtcNow)
+            // Note: DynamoDB TTL eviction may have up to ~48h lag; we enforce expiry at the application level
+            // to ensure immediate revocation. InMemory store is redundant but harmless.
+            if (!DateTimeOffset.TryParse(session.ExpiresAt, out var expiresAt) || expiresAt < DateTimeOffset.UtcNow)
             {
                 await sessions.DeleteAsync(body.RefreshToken);
                 return Results.Unauthorized();
@@ -117,9 +127,14 @@ public static class AuthEndpoints
             if (user is null)
                 return Results.Unauthorized();
 
+            // Note: Refresh token rotation uses a sliding expiry window (not absolute).
+            // When a token is refreshed, a new session is created with a fresh expiry time.
+            // This means repeatedly calling /refresh effectively extends the session lifetime indefinitely.
+            // If absolute expiry is desired, the consuming application should apply its own time limit
+            // (e.g., force full re-authentication after N days regardless of refresh activity).
             await sessions.DeleteAsync(body.RefreshToken);
             var newRefreshToken = auth.CreateRefreshToken();
-            await sessions.CreateAsync(user.UserId, newRefreshToken);
+            await sessions.CreateAsync(user.UserId, newRefreshToken, session.Provider);
 
             return Results.Ok(new
             {
@@ -131,41 +146,82 @@ public static class AuthEndpoints
         // POST /logout
         group.MapPost("logout", async (
             LogoutRequest body,
-            ISessionStore sessions) =>
+            ISessionStore sessions,
+            IEnumerable<IOAuthProvider> providers,
+            IAuthHooks hooks) =>
         {
+            if (string.IsNullOrWhiteSpace(body.RefreshToken))
+                return Results.BadRequest(new { message = "refreshToken is required." });
+
+            var session = await sessions.GetAsync(body.RefreshToken);
+            if (session is not null)
+            {
+                // Attempt to revoke the token with the OAuth provider
+                var provider = GetProvider(providers, session.Provider);
+                if (provider is not null)
+                {
+                    try
+                    {
+                        await provider.RevokeTokenAsync(body.RefreshToken);
+                    }
+                    catch
+                    {
+                        // Provider revocation failures should not prevent logout
+                        // The token is still revoked in our session store
+                    }
+                }
+
+                // Call the logout hook for app-specific cleanup
+                await hooks.OnSignedOutAsync(session.UserId, session.Provider);
+            }
+
             await sessions.DeleteAsync(body.RefreshToken);
             return Results.NoContent();
         });
 
         // Extension flow endpoints — only registered when Extension flow is enabled
-        group.MapGet("ext-connect", async (
-            string provider,
-            string state,
-            IEnumerable<IOAuthProvider> providers,
-            IAuthService auth,
-            IAuthStateStore authStates,
-            IOptions<OAuthOptions> options,
-            HttpRequest request) =>
+        var flows = app.ServiceProvider.GetRequiredService<IOptions<OAuthOptions>>().Value.Flows;
+        if (flows.HasFlag(AuthFlows.Extension))
         {
-            if (string.IsNullOrWhiteSpace(state))
-                return Results.BadRequest(new { message = "state is required." });
+            group.MapGet("ext-connect", async (
+                string provider,
+                string state,
+                IEnumerable<IOAuthProvider> providers,
+                IAuthService auth,
+                IAuthStateStore authStates,
+                IOptions<OAuthOptions> options,
+                HttpRequest request) =>
+            {
+                if (string.IsNullOrWhiteSpace(state))
+                    return Results.BadRequest(new { message = "state is required." });
 
-            var oauthProvider = GetProvider(providers, provider);
-            if (oauthProvider is null)
-                return Results.BadRequest(new { message = $"Unknown provider '{provider}'." });
+                if (state.Length > 512)
+                    return Results.BadRequest(new { message = "state parameter exceeds maximum allowed length." });
 
-            await authStates.CreateAsync(state);
-            var internalState = auth.CreateStateToken(provider, extState: state);
-            var callbackUri = BuildCallbackUri(options.Value, request);
-            return Results.Redirect(oauthProvider.BuildAuthorizationUrl(callbackUri, internalState));
-        });
+                var oauthProvider = GetProvider(providers, provider);
+                if (oauthProvider is null)
+                    return Results.BadRequest(new { message = $"Unknown provider '{provider}'." });
+
+                await authStates.CreateAsync(state);
+                var internalState = auth.CreateStateToken(provider, extState: state);
+                var callbackUri = BuildCallbackUri(options.Value, request, prefix);
+                return Results.Redirect(oauthProvider.BuildAuthorizationUrl(callbackUri, internalState));
+        // Note: /exchange is always registered (not flow-conditional) because it's used by both flows:
+        // - Web flow: one-time nonce exchange for tokens at callback
+        // - Extension flow: extension polls for pending auth state
+            });
+        }
 
         group.MapGet("exchange", async (
             string state,
             IAuthStateStore authStates,
             IUserStore users,
-            IAuthService auth) =>
+            IAuthService auth,
+            HttpContext context) =>
         {
+            // Used by both flows:
+            // - Web flow: client exchanges the nonce for tokens (one-time)
+            // - Extension flow: extension polls continuously until OAuth completes
             var authState = await authStates.GetAsync(state);
             if (authState is null)
                 return Results.NotFound(new { message = "State token not found or expired." });
@@ -181,6 +237,8 @@ public static class AuthEndpoints
             var refreshToken = authState.RefreshToken;
             await authStates.DeleteAsync(state);
 
+            // Prevent caching of tokens by browsers and intermediary proxies
+            context.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new { accessToken, refreshToken });
         });
 
@@ -192,12 +250,12 @@ public static class AuthEndpoints
     private static IOAuthProvider? GetProvider(IEnumerable<IOAuthProvider> providers, string name) =>
         providers.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private static string BuildCallbackUri(OAuthOptions options, HttpRequest request)
+    private static string BuildCallbackUri(OAuthOptions options, HttpRequest request, string prefix)
     {
         var baseUrl = string.IsNullOrEmpty(options.CallbackBaseUrl)
             ? $"{request.Scheme}://{request.Host}"
             : options.CallbackBaseUrl;
-        return $"{baseUrl}/api/v1/auth/callback";
+        return $"{baseUrl}/{prefix.Trim('/')}/callback";
     }
 
     private static string BuildFrontendBase(OAuthOptions options, HttpRequest request)
@@ -210,31 +268,27 @@ public static class AuthEndpoints
     private static async Task<(User user, bool isNew)> UpsertUserAsync(
         IUserStore users, OAuthUserInfo info, string provider)
     {
-        var user = await users.GetByEmailAsync(info.Email);
-
-        if (user is null)
+        // Atomically get or create user to prevent TOCTOU race condition
+        var (user, isNew) = await users.GetOrCreateAsync(info.Email, () => new User
         {
-            user = new User
-            {
-                UserId = Guid.NewGuid().ToString("N"),
-                Email = info.Email,
-                DisplayName = info.DisplayName,
-                Providers = [provider],
-                CreatedAt = DateTimeOffset.UtcNow.ToString("O"),
-                LastLoginAt = DateTimeOffset.UtcNow.ToString("O")
-            };
+            UserId = Guid.NewGuid().ToString("N"),
+            Email = info.Email,
+            DisplayName = info.DisplayName,
+            Providers = [provider],
+            CreatedAt = DateTimeOffset.UtcNow.ToString("O"),
+            LastLoginAt = DateTimeOffset.UtcNow.ToString("O")
+        });
+
+        // If we didn't create the user, update it to add the provider and refresh login time
+        if (!isNew)
+        {
+            if (!user.Providers.Contains(provider, StringComparer.OrdinalIgnoreCase))
+                user.Providers.Add(provider);
+
+            user.LastLoginAt = DateTimeOffset.UtcNow.ToString("O");
             await users.SaveAsync(user);
-            return (user, true);
         }
 
-        if (!user.Providers.Contains(provider, StringComparer.OrdinalIgnoreCase))
-            user.Providers.Add(provider);
-
-        user.LastLoginAt = DateTimeOffset.UtcNow.ToString("O");
-        await users.SaveAsync(user);
-        return (user, false);
+        return (user, isNew);
     }
 }
-
-public record RefreshRequest(string RefreshToken);
-public record LogoutRequest(string RefreshToken);

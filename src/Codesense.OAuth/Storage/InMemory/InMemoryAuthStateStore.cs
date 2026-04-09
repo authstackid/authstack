@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Codesense.OAuth.Models;
 
 namespace Codesense.OAuth.Storage.InMemory;
@@ -5,21 +6,39 @@ namespace Codesense.OAuth.Storage.InMemory;
 public class InMemoryAuthStateStore : IAuthStateStore
 {
     private const int TtlMinutes = 10;
-    private readonly Dictionary<string, AuthState> _states = [];
+    private readonly ConcurrentDictionary<string, AuthState> _states = new();
 
     public Task CreateAsync(string stateToken)
     {
-        _states[stateToken] = new AuthState
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(TtlMinutes);
+        var authState = new AuthState
         {
             StateToken = stateToken,
-            Ttl = DateTimeOffset.UtcNow.AddMinutes(TtlMinutes).ToUnixTimeSeconds(),
+            ExpiresAt = expiresAt.ToString("O"),
+            Ttl = expiresAt.ToUnixTimeSeconds(),
             CreatedAt = DateTimeOffset.UtcNow.ToString("O")
         };
+        
+        if (!_states.TryAdd(stateToken, authState))
+            throw new InvalidOperationException($"State token '{stateToken}' already exists. Possible duplicate or replay attempt.");
+        
         return Task.CompletedTask;
     }
 
-    public Task<AuthState?> GetAsync(string stateToken) =>
-        Task.FromResult(_states.GetValueOrDefault(stateToken));
+    public Task<AuthState?> GetAsync(string stateToken)
+    {
+        if (!_states.TryGetValue(stateToken, out var state))
+            return Task.FromResult<AuthState?>(null);
+
+        // Check expiry using the ISO-8601 string format (consistent with Session.ExpiresAt)
+        if (!DateTimeOffset.TryParse(state.ExpiresAt, out var expiresAt) || expiresAt < DateTimeOffset.UtcNow)
+        {
+            _states.TryRemove(stateToken, out _);
+            return Task.FromResult<AuthState?>(null);
+        }
+
+        return Task.FromResult<AuthState?>(state);
+    }
 
     public Task CompleteAsync(string stateToken, string userId, string refreshToken)
     {
@@ -33,7 +52,7 @@ public class InMemoryAuthStateStore : IAuthStateStore
 
     public Task DeleteAsync(string stateToken)
     {
-        _states.Remove(stateToken);
+        _states.TryRemove(stateToken, out _);
         return Task.CompletedTask;
     }
 }

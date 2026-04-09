@@ -11,6 +11,9 @@ internal class SessionEntity
     [DynamoDBProperty("userId")]
     public string UserId { get; set; } = string.Empty;
 
+    [DynamoDBProperty("provider")]
+    public string Provider { get; set; } = string.Empty;
+
     [DynamoDBProperty("expiresAt")]
     public string ExpiresAt { get; set; } = string.Empty;
 
