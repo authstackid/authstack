@@ -13,4 +13,8 @@
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.9.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codesense.OAuth.Tests" />
+  </ItemGroup>
+
 </Project>
