@@ -9,16 +9,21 @@ namespace Codesense.OAuth.Storage.Dynamo;
 internal class DynamoAuthDb
 {
     internal readonly DynamoDBContext Context;
+    internal readonly IAmazonDynamoDB RawClient;
+    internal readonly string TablePrefix;
 
     public DynamoAuthDb(IAmazonDynamoDB client, IOptions<DynamoOptions> options)
     {
+        RawClient = client;
+        TablePrefix = options.Value.TablePrefix;
+
         // DynamoDBContextBuilder is the recommended API in newer SDK versions but
         // its availability varies across 3.7.x patches. Suppress the deprecation
         // warning — this is intentional until the library targets a fixed SDK version.
 #pragma warning disable CS0618
         Context = new DynamoDBContext(client, new DynamoDBContextConfig
         {
-            TableNamePrefix = options.Value.TablePrefix
+            TableNamePrefix = TablePrefix
         });
 #pragma warning restore CS0618
     }
