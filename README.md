@@ -22,7 +22,7 @@ Supported identity providers: **Google**, **Microsoft**, **GitHub**.
 - JWT access tokens + opaque refresh tokens
 - Pluggable storage: **DynamoDB** or **in-memory**
 - Lifecycle hooks (`IAuthHooks`) for post-sign-in side effects (e.g. account provisioning)
-- Fluent setup via `AddCodesenseOAuth()`
+- Fluent setup via `AddCodesenseAuthKit()`
 
 #### Requirements
 
@@ -39,7 +39,7 @@ dotnet add package Codesense.AuthKit
 
 ```json
 {
-  "CodesenseOAuth": {
+  "CodesenseAuthKit": {
     "JwtSecret": "your-secret-key-at-least-32-chars",
     "JwtIssuer": "https://api.example.com",
     "AccessTokenMinutes": 15,
@@ -70,12 +70,12 @@ Only configure the providers you want — unconfigured providers are not registe
 ```csharp
 // DynamoDB storage
 builder.Services
-    .AddCodesenseOAuth(builder.Configuration)
+    .AddCodesenseAuthKit(builder.Configuration)
     .AddDynamoStores(o => o.TablePrefix = "myapp-");
 
 // In-memory storage (testing / local dev)
 builder.Services
-    .AddCodesenseOAuth(builder.Configuration)
+    .AddCodesenseAuthKit(builder.Configuration)
     .AddInMemoryStores();
 
 // ...
@@ -115,7 +115,7 @@ public class MyAuthHooks : IAuthHooks
 
 ```csharp
 builder.Services
-    .AddCodesenseOAuth(builder.Configuration)
+    .AddCodesenseAuthKit(builder.Configuration)
     .AddDynamoStores(o => o.TablePrefix = "myapp-")
     .WithHooks<MyAuthHooks>();
 ```

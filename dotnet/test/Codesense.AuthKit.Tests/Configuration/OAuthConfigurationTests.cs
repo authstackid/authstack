@@ -21,10 +21,10 @@ public class OAuthConfigurationTests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["CodesenseOAuth:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
-                ["CodesenseOAuth:JwtIssuer"] = "test-issuer",
-                ["CodesenseOAuth:CallbackBaseUrl"] = "https://api.example.com",
-                ["CodesenseOAuth:FrontendUrl"] = "https://app.example.com"
+                ["CodesenseAuthKit:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
+                ["CodesenseAuthKit:JwtIssuer"] = "test-issuer",
+                ["CodesenseAuthKit:CallbackBaseUrl"] = "https://api.example.com",
+                ["CodesenseAuthKit:FrontendUrl"] = "https://app.example.com"
             })
             .Build();
 
@@ -33,7 +33,7 @@ public class OAuthConfigurationTests
         builder.Configuration.AddConfiguration(config);
 
         var testProvider = new TestOAuthProvider();
-        builder.Services.AddCodesenseOAuth(builder.Configuration)
+        builder.Services.AddCodesenseAuthKit(builder.Configuration)
             .AddInMemoryStores();
         builder.Services.AddSingleton<IOAuthProvider>(testProvider);
 
@@ -68,9 +68,9 @@ public class OAuthConfigurationTests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["CodesenseOAuth:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
-                ["CodesenseOAuth:JwtIssuer"] = "test-issuer",
-                ["CodesenseOAuth:FrontendUrl"] = "http://localhost:5173"
+                ["CodesenseAuthKit:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
+                ["CodesenseAuthKit:JwtIssuer"] = "test-issuer",
+                ["CodesenseAuthKit:FrontendUrl"] = "http://localhost:5173"
             })
             .Build();
 
@@ -78,7 +78,7 @@ public class OAuthConfigurationTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddConfiguration(config);
 
-        builder.Services.AddCodesenseOAuth(builder.Configuration)
+        builder.Services.AddCodesenseAuthKit(builder.Configuration)
             .AddInMemoryStores()
             .WithHooks<TestAuthHooks>();
 
@@ -115,10 +115,10 @@ public class OAuthConfigurationTests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["CodesenseOAuth:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
-                ["CodesenseOAuth:JwtIssuer"] = "test-issuer",
-                ["CodesenseOAuth:JwtAudience"] = "",
-                ["CodesenseOAuth:FrontendUrl"] = "http://localhost:5173"
+                ["CodesenseAuthKit:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
+                ["CodesenseAuthKit:JwtIssuer"] = "test-issuer",
+                ["CodesenseAuthKit:JwtAudience"] = "",
+                ["CodesenseAuthKit:FrontendUrl"] = "http://localhost:5173"
             })
             .Build();
 
@@ -126,7 +126,7 @@ public class OAuthConfigurationTests
         builder.WebHost.UseTestServer();
         builder.Configuration.AddConfiguration(config);
 
-        builder.Services.AddCodesenseOAuth(builder.Configuration)
+        builder.Services.AddCodesenseAuthKit(builder.Configuration)
             .AddInMemoryStores();
 
         // Should not throw during startup

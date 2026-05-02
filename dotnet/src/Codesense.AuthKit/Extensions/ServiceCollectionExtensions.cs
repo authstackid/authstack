@@ -18,7 +18,7 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>Registers Codesense.AuthKit services. Chain .AddDynamoStores() or .AddInMemoryStores()
     /// to complete the setup.</summary>
-    public static OAuthBuilder AddCodesenseOAuth(
+    public static OAuthBuilder AddCodesenseAuthKit(
         this IServiceCollection services,
         IConfiguration configuration)
     {

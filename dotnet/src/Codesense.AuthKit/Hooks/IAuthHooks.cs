@@ -3,7 +3,7 @@ using Codesense.AuthKit.Models;
 namespace Codesense.AuthKit.Hooks;
 
 /// <summary>Implement this interface in the consuming app to hook into auth lifecycle events.
-/// Register via services.AddCodesenseOAuth().WithHooks&lt;T&gt;().</summary>
+/// Register via services.AddCodesenseAuthKit().WithHooks&lt;T&gt;().</summary>
 public interface IAuthHooks
 {
     /// <summary>Called after a user successfully signs in via OAuth.

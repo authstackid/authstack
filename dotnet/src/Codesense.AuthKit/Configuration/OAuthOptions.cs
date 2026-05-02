@@ -4,7 +4,7 @@ namespace Codesense.AuthKit.Configuration;
 
 public class OAuthOptions
 {
-    public const string SectionName = "CodesenseOAuth";
+    public const string SectionName = "CodesenseAuthKit";
 
     public string JwtSecret { get; set; } = string.Empty;
     public string JwtIssuer { get; set; } = string.Empty;

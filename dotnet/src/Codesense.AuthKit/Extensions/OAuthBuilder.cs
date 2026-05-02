@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Codesense.AuthKit.Extensions;
 
-/// <summary>Fluent builder returned by AddCodesenseOAuth() for chaining storage and hook registration.</summary>
+/// <summary>Fluent builder returned by AddCodesenseAuthKit() for chaining storage and hook registration.</summary>
 public class OAuthBuilder(IServiceCollection services)
 {
     public IServiceCollection Services { get; } = services;

@@ -42,12 +42,12 @@ public class TestWebApp : IAsyncDisposable
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["CodesenseOAuth:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
-                ["CodesenseOAuth:JwtIssuer"] = "test-issuer",
-                ["CodesenseOAuth:AccessTokenMinutes"] = "15",
-                ["CodesenseOAuth:RefreshTokenDays"] = "30",
-                ["CodesenseOAuth:Flows"] = flows.ToString(),
-                ["CodesenseOAuth:FrontendUrl"] = "http://localhost:5173",
+                ["CodesenseAuthKit:JwtSecret"] = "test-secret-must-be-at-least-32-chars!!",
+                ["CodesenseAuthKit:JwtIssuer"] = "test-issuer",
+                ["CodesenseAuthKit:AccessTokenMinutes"] = "15",
+                ["CodesenseAuthKit:RefreshTokenDays"] = "30",
+                ["CodesenseAuthKit:Flows"] = flows.ToString(),
+                ["CodesenseAuthKit:FrontendUrl"] = "http://localhost:5173",
                 ["Logging:LogLevel:Default"] = "None",
             })
             .Build();
@@ -59,7 +59,7 @@ public class TestWebApp : IAsyncDisposable
         builder.Logging.SetMinimumLevel(LogLevel.None);
 
         builder.Services
-            .AddCodesenseOAuth(builder.Configuration)
+            .AddCodesenseAuthKit(builder.Configuration)
             .AddInMemoryStores();
 
         // Override NullAuthHooks with our singleton so all scopes share it
