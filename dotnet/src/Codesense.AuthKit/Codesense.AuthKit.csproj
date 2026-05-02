@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Codesense.AuthKit</PackageId>
-    <Version>1.0.0</Version>
+    <Version>0.0.0</Version>
     <Authors>codesensedev</Authors>
-    <Description>Plug-and-play OAuth 2.0 backend for ASP.NET Core Minimal API. Pairs with the @codesense/auth-kit npm package to deliver end-to-end authentication with GitHub, Google, and Microsoft providers out of the box.</Description>
+    <Description>Auth Kit based on ASP.NET Core Minimal API.</Description>
     <RepositoryUrl>https://github.com/codesensedev/auth-kit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
