@@ -5,7 +5,7 @@
 | Package | Description |
 |---|---|
 | `Codesense.AuthKit` (.NET) | Server-side OAuth 2.0 middleware for ASP.NET Core Minimal API — handles provider redirects, token exchange, session management, and exposes REST endpoints |
-| `@codesense/auth-kit` (npm) | Lit web components and a Redux auth slice for the browser — sign-in button, callback handler, token refresh, and an RTK Query base query with automatic token injection |
+| `@codesensedev/auth-kit` (npm) | Lit web components and a Redux auth slice for the browser — sign-in button, callback handler, token refresh, and an RTK Query base query with automatic token injection |
 
 Supported identity providers: **Google**, **Microsoft**, **GitHub**.
 
@@ -145,7 +145,7 @@ app.MapOAuthRoutes().RequireRateLimiting("oauth");
 
 ---
 
-### `@codesense/auth-kit` — npm
+### `@codesensedev/auth-kit` — npm
 
 #### Features
 
@@ -163,14 +163,14 @@ app.MapOAuthRoutes().RequireRateLimiting("oauth");
 #### Installation
 
 ```bash
-npm install @codesense/auth-kit
+npm install @codesensedev/auth-kit
 ```
 
 #### Store setup
 
 ```ts
 import { configureStore } from '@reduxjs/toolkit';
-import { authReducer, configureAuth } from '@codesense/auth-kit';
+import { authReducer, configureAuth } from '@codesensedev/auth-kit';
 
 export const store = configureStore({
     reducer: { auth: authReducer },
@@ -208,7 +208,7 @@ Place `<oauth-callback-handler>` on your `/#/auth/callback` route. It strips the
 
 ```ts
 import { createApi } from '@reduxjs/toolkit/query';
-import { createAuthenticatedBaseQuery } from '@codesense/auth-kit';
+import { createAuthenticatedBaseQuery } from '@codesensedev/auth-kit';
 import { store } from './store';
 
 export const api = createApi({

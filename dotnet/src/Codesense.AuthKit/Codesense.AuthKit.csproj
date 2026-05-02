@@ -7,7 +7,7 @@
     <PackageId>Codesense.AuthKit</PackageId>
     <Version>0.0.0</Version>
     <Authors>codesensedev</Authors>
-    <Description>Auth Kit based on ASP.NET Core Minimal API.</Description>
+    <Description>Plug-and-play OAuth 2.0 backend for ASP.NET Core Minimal API. Pairs with the @codesensedev/auth-kit npm package to deliver end-to-end authentication with GitHub, Google, and Microsoft providers out of the box.</Description>
     <RepositoryUrl>https://github.com/codesensedev/auth-kit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
