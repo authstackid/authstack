@@ -1,17 +1,22 @@
 # Build output
 bin/
 obj/
+ui/dist/
 
 # User-specific files
 *.user
 *.suo
 .vs/
+.github/skills
 
 # Rider
 .idea/
 
 # VS Code
 .vscode/
+
+# Node
+node_modules
 
 # NuGet
 *.nupkg
@@ -34,6 +39,3 @@ TestResults
 
 # var
 var
-
-.github/skills
-node_modules

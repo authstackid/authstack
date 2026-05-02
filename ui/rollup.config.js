@@ -24,9 +24,9 @@ export default [
     {
         input: 'src/index.ts',
         output: {
-            file: 'dist/umd/codesense-oauth-ui.js',
+            file: 'dist/umd/auth-kit.js',
             format: 'umd',
-            name: 'CodesenseOAuthUI',
+            name: 'CodesenseAuthKit',
             sourcemap: true,
         },
         plugins: [

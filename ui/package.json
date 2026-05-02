@@ -1,7 +1,7 @@
 {
-    "name": "codesense-oauth-ui",
+    "name": "@codesense/auth-kit",
     "version": "0.1.0",
-    "description": "Reusable OAuth sign-in web components and Redux auth slice for Codesense.OAuth backends.",
+    "description": "Reusable auth web components and Redux auth slice for Codesense.AuthKit backends.",
     "type": "module",
     "main": "./dist/esm/index.js",
     "module": "./dist/esm/index.js",
@@ -15,6 +15,9 @@
     "files": [
         "dist"
     ],
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
     "scripts": {
         "build": "rollup -c",
         "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/esm",

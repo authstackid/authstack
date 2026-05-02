@@ -1,4 +1,4 @@
-# Codesense.OAuth
+# Codesense.AuthKit
 
 A plug-and-play OAuth 2.0 library for ASP.NET Core Minimal API applications. Provides ready-made login/callback/refresh/logout endpoints with support for Google, Microsoft, and GitHub as identity providers. Persists users and sessions either in DynamoDB or in-memory (for testing).
 
@@ -21,7 +21,7 @@ A plug-and-play OAuth 2.0 library for ASP.NET Core Minimal API applications. Pro
 Add the project reference or NuGet package to your application:
 
 ```xml
-<ProjectReference Include="../Codesense.OAuth/Codesense.OAuth.csproj" />
+<ProjectReference Include="../Codesense.AuthKit/Codesense.AuthKit.csproj" />
 ```
 
 ## Configuration
@@ -138,6 +138,32 @@ Designed for browser extensions that cannot handle redirects directly:
 1. Extension generates a unique `state` value and opens `GET /ext-connect?provider=google&state=<state>` in a browser tab.
 2. The user completes the OAuth consent in the browser.
 3. The extension polls `GET /exchange?state=<state>` until it receives `200 OK` with `{ accessToken, refreshToken }`.
+
+## Rate limiting
+
+Codesense.AuthKit does not enforce rate limits itself — the appropriate limits depend on your infrastructure, traffic patterns, and threat model. Apply rate limiting in the consuming application using ASP.NET Core's built-in middleware:
+
+```csharp
+// Program.cs
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("oauth", httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 4
+            }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+
+// ...
+
+app.UseRateLimiter();
+app.MapOAuthRoutes().RequireRateLimiting("oauth");
+```
 
 ## Running tests
 
