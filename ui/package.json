@@ -1,7 +1,7 @@
 {
     "name": "@codesense/auth-kit",
-    "version": "0.1.0",
-    "description": "Reusable auth web components and Redux auth slice for Codesense.AuthKit backends.",
+    "version": "1.0.0",
+    "description": "Lit web components and Redux slice for OAuth 2.0 sign-in flows. Frontend companion to the Codesense.AuthKit ASP.NET Core library.",
     "type": "module",
     "main": "./dist/esm/index.js",
     "module": "./dist/esm/index.js",

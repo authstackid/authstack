@@ -1,32 +1,41 @@
-# Codesense.AuthKit
+# auth-kit
 
-A plug-and-play OAuth 2.0 library for ASP.NET Core Minimal API applications. Provides ready-made login/callback/refresh/logout endpoints with support for Google, Microsoft, and GitHub as identity providers. Persists users and sessions either in DynamoDB or in-memory (for testing).
+**auth-kit** is a full-stack OAuth 2.0 authentication kit consisting of two packages that work together:
 
-## Features
+| Package | Description |
+|---|---|
+| `Codesense.AuthKit` (.NET) | Server-side OAuth 2.0 middleware for ASP.NET Core Minimal API — handles provider redirects, token exchange, session management, and exposes REST endpoints |
+| `@codesense/auth-kit` (npm) | Lit web components and a Redux auth slice for the browser — sign-in button, callback handler, token refresh, and an RTK Query base query with automatic token injection |
+
+Supported identity providers: **Google**, **Microsoft**, **GitHub**.
+
+---
+
+## Packages
+
+### `Codesense.AuthKit` — .NET
+
+#### Features
 
 - OAuth 2.0 sign-in via **Google**, **Microsoft**, and **GitHub**
 - Two auth flows: **Web** (SPA redirect) and **Extension** (browser extension polling)
 - JWT access tokens + opaque refresh tokens
 - Pluggable storage: **DynamoDB** or **in-memory**
-- Lifecycle hooks (`IAuthHooks`) for post-sign-in side effects
+- Lifecycle hooks (`IAuthHooks`) for post-sign-in side effects (e.g. account provisioning)
 - Fluent setup via `AddCodesenseOAuth()`
 
-## Requirements
+#### Requirements
 
 - .NET 9.0
 - ASP.NET Core (Minimal API)
 
-## Installation
+#### Installation
 
-Add the project reference or NuGet package to your application:
-
-```xml
-<ProjectReference Include="../Codesense.AuthKit/Codesense.AuthKit.csproj" />
+```powershell
+dotnet add package Codesense.AuthKit
 ```
 
-## Configuration
-
-Add the following section to `appsettings.json`:
+#### Configuration
 
 ```json
 {
@@ -39,55 +48,49 @@ Add the following section to `appsettings.json`:
     "FrontendUrl": "https://app.example.com",
     "Flows": "Web",
     "Google": {
-      "ClientId": "your-google-client-id",
-      "ClientSecret": "your-google-client-secret"
+      "ClientId": "...",
+      "ClientSecret": "..."
     },
     "Microsoft": {
-      "ClientId": "your-microsoft-client-id",
-      "ClientSecret": "your-microsoft-client-secret"
+      "ClientId": "...",
+      "ClientSecret": "..."
     },
     "GitHub": {
-      "ClientId": "your-github-client-id",
-      "ClientSecret": "your-github-client-secret"
+      "ClientId": "...",
+      "ClientSecret": "..."
     }
   }
 }
 ```
 
-Only configure the providers you want to use — unconfigured providers are not registered.
+Only configure the providers you want — unconfigured providers are not registered. `Flows` accepts `Web`, `Extension`, or `Web, Extension`.
 
-`Flows` accepts `Web`, `Extension`, or `Web, Extension` (flags).
-
-## Setup
-
-### Program.cs — DynamoDB storage
+#### Setup
 
 ```csharp
+// DynamoDB storage
 builder.Services
     .AddCodesenseOAuth(builder.Configuration)
     .AddDynamoStores(o => o.TablePrefix = "myapp-");
 
-// ...
-
-app.MapOAuthRoutes(); // default prefix: api/v1/auth
-```
-
-### Program.cs — in-memory storage (testing)
-
-```csharp
+// In-memory storage (testing / local dev)
 builder.Services
     .AddCodesenseOAuth(builder.Configuration)
     .AddInMemoryStores();
+
+// ...
+
+app.MapOAuthRoutes(); // default prefix: /api/v1/auth
 ```
 
-## Endpoints
+#### Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/v1/auth/login?provider=google` | Redirects to the provider's OAuth consent screen |
-| `GET` | `/api/v1/auth/callback` | OAuth callback — exchanges code for tokens and redirects to frontend |
-| `POST` | `/api/v1/auth/refresh` | Rotates a refresh token and returns new access + refresh tokens |
-| `POST` | `/api/v1/auth/logout` | Invalidates a refresh token / session |
+| `GET` | `/api/v1/auth/callback` | Exchanges the auth code for tokens and redirects to the frontend |
+| `POST` | `/api/v1/auth/refresh` | Rotates a refresh token, returns new access + refresh tokens |
+| `POST` | `/api/v1/auth/logout` | Invalidates the current session |
 | `GET` | `/api/v1/auth/ext-connect` | *(Extension flow)* Starts OAuth from a browser extension |
 | `GET` | `/api/v1/auth/exchange` | *(Extension flow)* Polls until OAuth completes, then returns tokens |
 
@@ -97,9 +100,7 @@ The route prefix can be changed:
 app.MapOAuthRoutes(prefix: "auth");
 ```
 
-## Lifecycle hooks
-
-Implement `IAuthHooks` to run custom logic after a user signs in (e.g. provisioning an account):
+#### Lifecycle hooks
 
 ```csharp
 public class MyAuthHooks : IAuthHooks
@@ -112,8 +113,6 @@ public class MyAuthHooks : IAuthHooks
 }
 ```
 
-Register via the builder:
-
 ```csharp
 builder.Services
     .AddCodesenseOAuth(builder.Configuration)
@@ -121,30 +120,11 @@ builder.Services
     .WithHooks<MyAuthHooks>();
 ```
 
-## Web flow — how tokens reach the SPA
+#### Rate limiting
 
-After a successful callback the user is redirected to:
-
-```
-{FrontendUrl}/#/auth/callback?accessToken=<jwt>&refreshToken=<opaque>
-```
-
-Your SPA reads the tokens from the URL fragment and stores them (e.g. in memory or `sessionStorage`). Use the access token as a `Bearer` token in API requests, and call `/refresh` before it expires.
-
-## Extension flow
-
-Designed for browser extensions that cannot handle redirects directly:
-
-1. Extension generates a unique `state` value and opens `GET /ext-connect?provider=google&state=<state>` in a browser tab.
-2. The user completes the OAuth consent in the browser.
-3. The extension polls `GET /exchange?state=<state>` until it receives `200 OK` with `{ accessToken, refreshToken }`.
-
-## Rate limiting
-
-Codesense.AuthKit does not enforce rate limits itself — the appropriate limits depend on your infrastructure, traffic patterns, and threat model. Apply rate limiting in the consuming application using ASP.NET Core's built-in middleware:
+Codesense.AuthKit does not enforce rate limits — apply them in the consuming application:
 
 ```csharp
-// Program.cs
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("oauth", httpContext =>
@@ -159,18 +139,120 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
-// ...
-
 app.UseRateLimiter();
 app.MapOAuthRoutes().RequireRateLimiting("oauth");
 ```
 
+---
+
+### `@codesense/auth-kit` — npm
+
+#### Features
+
+- `<oauth-sign-in-button>` — Lit web component that initiates the OAuth redirect
+- `<oauth-callback-handler>` — zero-UI element that strips the nonce from the URL and exchanges it for tokens
+- `authReducer` / `authSlice` — Redux slice with `configureAuth`, `refreshTokens`, `logout`, and token selectors
+- `createAuthenticatedBaseQuery` — RTK Query base query that injects `Bearer` tokens and handles 401 → refresh → retry automatically
+
+#### Requirements
+
+- Node 20+
+- `lit` ≥ 3.0
+- `@reduxjs/toolkit` ≥ 2.0
+
+#### Installation
+
+```bash
+npm install @codesense/auth-kit
+```
+
+#### Store setup
+
+```ts
+import { configureStore } from '@reduxjs/toolkit';
+import { authReducer, configureAuth } from '@codesense/auth-kit';
+
+export const store = configureStore({
+    reducer: { auth: authReducer },
+});
+
+// Call once at app startup
+store.dispatch(configureAuth({ apiBase: 'https://api.example.com/api/v1/auth' }));
+```
+
+#### Sign-in button
+
+```html
+<oauth-sign-in-button
+    provider="google"
+    label="Sign in with Google"
+    api-base="https://api.example.com/api/v1/auth">
+    <svg slot="icon">…</svg>
+</oauth-sign-in-button>
+```
+
+Theming is done entirely via CSS custom properties (`--oauth-btn-bg`, `--oauth-btn-color`, etc.).
+
+#### Callback handler
+
+Place `<oauth-callback-handler>` on your `/#/auth/callback` route. It strips the nonce from the URL hash before any script or navigation history can see it, then exchanges it for tokens:
+
+```html
+<oauth-callback-handler
+    .store=${store}
+    redirect-to="/dashboard">
+</oauth-callback-handler>
+```
+
+#### RTK Query base query
+
+```ts
+import { createApi } from '@reduxjs/toolkit/query';
+import { createAuthenticatedBaseQuery } from '@codesense/auth-kit';
+import { store } from './store';
+
+export const api = createApi({
+    baseQuery: createAuthenticatedBaseQuery('https://api.example.com', store),
+    endpoints: (builder) => ({
+        getProfile: builder.query<Profile, void>({ query: () => '/profile' }),
+    }),
+});
+```
+
+Automatically injects `Authorization: Bearer <token>` on every request. On a `401` it attempts a single token refresh and retries; if refresh fails it dispatches `logout()`.
+
+---
+
+## Auth flows
+
+### Web flow (SPA)
+
+1. User clicks `<oauth-sign-in-button>` → browser navigates to `/login?provider=google`
+2. Server redirects to provider consent screen
+3. Provider redirects back to `/callback`
+4. Server redirects to `{FrontendUrl}/#/auth/callback?nonce=<one-time-token>`
+5. `<oauth-callback-handler>` exchanges the nonce for `{ accessToken, refreshToken }`
+6. Tokens are stored in the Redux slice; `createAuthenticatedBaseQuery` handles refresh automatically
+
+### Extension flow
+
+1. Extension generates a unique `state` value and opens `/ext-connect?provider=google&state=<state>` in a browser tab
+2. User completes OAuth consent in the browser
+3. Extension polls `/exchange?state=<state>` until it receives `{ accessToken, refreshToken }`
+
+---
+
 ## Running tests
 
 ```bash
+# .NET
 dotnet test
+
+# UI
+cd ui && npm test
 ```
 
 ## License
 
 MIT
+
