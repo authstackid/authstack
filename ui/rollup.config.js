@@ -31,7 +31,7 @@ export default [
         },
         plugins: [
             resolve(),
-            typescript({ tsconfig: './tsconfig.json', declaration: false }),
+            typescript({ tsconfig: './tsconfig.json', declaration: false, declarationMap: false }),
         ],
     },
 ];

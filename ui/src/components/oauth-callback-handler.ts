@@ -1,10 +1,11 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Store } from '@reduxjs/toolkit';
+import type { Store, ThunkDispatch, UnknownAction } from '@reduxjs/toolkit';
 import { exchangeNonce } from '../store/auth-slice.js';
 import type { AuthState } from '../store/auth-slice.js';
 
-type AppStore = Store<{ auth: AuthState }>;
+type AppDispatch = ThunkDispatch<{ auth: AuthState }, unknown, UnknownAction>;
+type AppStore = Store<{ auth: AuthState }> & { dispatch: AppDispatch };
 
 /**
  * <oauth-callback-handler>

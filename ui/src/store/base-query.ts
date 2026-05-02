@@ -1,10 +1,11 @@
 import { fetchBaseQuery } from '@reduxjs/toolkit/query';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
-import type { Store } from '@reduxjs/toolkit';
+import type { Store, ThunkDispatch, UnknownAction } from '@reduxjs/toolkit';
 import { refreshTokens, logout, selectAccessToken, setTokens } from './auth-slice.js';
 import type { AuthState, TokenPair } from './auth-slice.js';
 
-type AppStore = Store<{ auth: AuthState }>;
+type AppDispatch = ThunkDispatch<{ auth: AuthState }, unknown, UnknownAction>;
+type AppStore = Store<{ auth: AuthState }> & { dispatch: AppDispatch };
 
 /**
  * Creates an RTK Query baseQuery that:
