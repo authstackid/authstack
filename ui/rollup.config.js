@@ -1,14 +1,18 @@
 import resolve from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
 
-const external = ['lit', 'lit/decorators.js', 'lit/directives/class-map.js', '@reduxjs/toolkit'];
+// Treat all peer deps and their sub-paths as external so they are never
+// bundled into the ESM output. Using a function covers sub-path imports
+// like @reduxjs/toolkit/dist/query/... that a plain string array would miss.
+const esmExternal = (id) =>
+    /^(lit|@lit|@reduxjs\/toolkit|redux|immer|reselect|tslib)/.test(id);
 
 /** @type {import('rollup').RollupOptions[]} */
 export default [
     // ESM build (npm)
     {
         input: 'src/index.ts',
-        external,
+        external: esmExternal,
         output: {
             dir: 'dist/esm',
             format: 'esm',
