@@ -3,12 +3,12 @@
     "version": "0.0.0",
     "description": "Lit web components and Redux slice for OAuth 2.0 sign-in flows. Frontend companion to the Codesense.AuthKit ASP.NET Core library.",
     "type": "module",
-    "main": "./dist/esm/index.js",
-    "module": "./dist/esm/index.js",
+    "main": "./dist/esm/src/index.js",
+    "module": "./dist/esm/src/index.js",
     "types": "./dist/esm/index.d.ts",
     "exports": {
         ".": {
-            "import": "./dist/esm/index.js",
+            "import": "./dist/esm/src/index.js",
             "types": "./dist/esm/index.d.ts"
         }
     },
@@ -54,9 +54,5 @@
         "tslib": "^2.6.0",
         "typescript": "^5.4.0",
         "vitest": "^1.6.0"
-    },
-    "dependencies": {
-        "@reduxjs/toolkit": ">=2.0.0",
-        "lit": ">=3.0.0"
     }
 }
