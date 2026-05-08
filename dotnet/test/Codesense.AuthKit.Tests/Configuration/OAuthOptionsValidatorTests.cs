@@ -19,8 +19,8 @@ public class OAuthOptionsValidatorTests
         var result = validator.Validate(null, options);
 
         Assert.False(result.Succeeded);
-        Assert.Single(result.Failures);
-        Assert.Contains("JwtSecret must be at least 32 characters", result.Failures.First());
+        Assert.Single(result.Failures!);
+        Assert.Contains("JwtSecret must be at least 32 characters", result.Failures!.First());
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public class OAuthOptionsValidatorTests
         var result = validator.Validate(null, options);
 
         Assert.False(result.Succeeded);
-        Assert.Single(result.Failures);
-        Assert.Contains("JwtIssuer must not be empty", result.Failures.First());
+        Assert.Single(result.Failures!);
+        Assert.Contains("JwtIssuer must not be empty", result.Failures!.First());
     }
 
     [Fact]
@@ -56,8 +56,8 @@ public class OAuthOptionsValidatorTests
         var result = validator.Validate(null, options);
 
         Assert.False(result.Succeeded);
-        Assert.Single(result.Failures);
-        Assert.Contains("Either OAuthOptions.FrontendUrl or OAuthOptions.CallbackBaseUrl must be configured", result.Failures.First());
+        Assert.Single(result.Failures!);
+        Assert.Contains("Either OAuthOptions.FrontendUrl or OAuthOptions.CallbackBaseUrl must be configured", result.Failures!.First());
     }
 
     [Fact]

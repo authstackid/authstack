@@ -1,7 +1,7 @@
 namespace Codesense.AuthKit.Models;
 
 /// <summary>Request model for the /refresh endpoint.</summary>
-public record RefreshRequest(string RefreshToken);
+public record RefreshRequest(string? RefreshToken = null);
 
 /// <summary>Request model for the /logout endpoint.</summary>
-public record LogoutRequest(string RefreshToken);
+public record LogoutRequest(string? RefreshToken = null);

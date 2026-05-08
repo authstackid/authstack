@@ -34,7 +34,8 @@ public class TestWebApp : IAsyncDisposable
 
     public static async Task<TestWebApp> CreateAsync(
         AuthFlows flows = AuthFlows.Web,
-        bool includeTestProvider = true)
+        bool includeTestProvider = true,
+        bool useHashCallback = false)
     {
         var hooks = new TestAuthHooks();
         var provider = new TestOAuthProvider();
@@ -48,6 +49,7 @@ public class TestWebApp : IAsyncDisposable
                 ["CodesenseAuthKit:RefreshTokenDays"] = "30",
                 ["CodesenseAuthKit:Flows"] = flows.ToString(),
                 ["CodesenseAuthKit:FrontendUrl"] = "http://localhost:5173",
+                ["CodesenseAuthKit:UseHashCallback"] = useHashCallback ? "true" : "false",
                 ["Logging:LogLevel:Default"] = "None",
             })
             .Build();

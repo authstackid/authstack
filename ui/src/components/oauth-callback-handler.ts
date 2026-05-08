@@ -54,19 +54,22 @@ export class OAuthCallbackHandler extends LitElement
 
     private async handleCallback(): Promise<void>
     {
-        // Step 1: extract nonce from hash.
-        // The hash may be a bare query string (#nonce=xxx) or a hash-routed path
-        // with a query string (e.g. #/auth/callback?nonce=xxx). In the latter case
-        // URLSearchParams would treat "/auth/callback?nonce" as the key, so we
-        // extract only the part after the first "?" when a path prefix is present.
-        const hashContent = window.location.hash.slice(1);
-        const queryStart = hashContent.indexOf('?');
-        const params = new URLSearchParams(queryStart >= 0 ? hashContent.slice(queryStart + 1) : hashContent);
-        const nonce = params.get('nonce');
+        // Step 1: extract nonce — try search params (History API) first, then hash (hash routing).
+        const nonce = new URLSearchParams(window.location.search).get('nonce')
+            ?? (() =>
+            {
+                const h = window.location.hash.slice(1);
+                const q = h.indexOf('?');
+                return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('nonce');
+            })();
 
-        // Step 2: strip the nonce from the URL immediately — before any async work
+        // Step 2: strip the nonce from the URL immediately — before any async work.
         // This must happen synchronously before the first await.
-        if (window.location.hash)
+        if (window.location.search.includes('nonce='))
+        {
+            history.replaceState(null, '', window.location.pathname);
+        }
+        else if (window.location.hash)
         {
             history.replaceState(null, '', window.location.pathname + window.location.search);
         }
@@ -93,8 +96,8 @@ export class OAuthCallbackHandler extends LitElement
         {
             this._status = 'success';
             // Step 4: navigate away.
-            // Use history.pushState for hash-based redirects (e.g. "/#") to avoid
-            // a full page reload that would wipe in-memory auth state.
+            // For hash-based redirects fire hashchange so the SPA router picks up
+            // the new route without a full page reload (which would wipe Redux state).
             if (this.redirectTo.startsWith('#') || this.redirectTo.startsWith('/#'))
             {
                 history.pushState(null, '', this.redirectTo);
@@ -102,7 +105,8 @@ export class OAuthCallbackHandler extends LitElement
             }
             else
             {
-                window.location.replace(this.redirectTo);
+                history.pushState(null, '', this.redirectTo);
+                window.dispatchEvent(new PopStateEvent('popstate'));
             }
         }
         else

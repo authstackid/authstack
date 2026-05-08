@@ -10,17 +10,26 @@ export interface AuthState {
     error: string | null;
     /** Internal: base URL for all auth API calls, set once via configureAuth(). */
     _apiBase: string;
+    /** Internal: when true, refresh token is stored in an HttpOnly cookie, not Redux state. */
+    _cookieRefresh: boolean;
 }
 
 export interface TokenPair {
     accessToken: string;
-    refreshToken: string;
+    /** Absent when the server is configured to use HttpOnly cookie refresh tokens. */
+    refreshToken?: string;
+}
+
+export interface AuthKitConfig {
+    apiBase: string;
+    /** Set to true when the backend uses HttpOnly cookie refresh tokens. Default: false. */
+    cookieRefresh?: boolean;
 }
 
 // ── Thunks ───────────────────────────────────────────────────────────────────
 
 /**
- * Exchanges a one-time nonce (from the /#/auth/callback URL hash) for tokens.
+ * Exchanges a one-time nonce (from the /auth/callback URL) for tokens.
  * Calls GET {apiBase}/exchange?state=<nonce>.
  */
 export const exchangeNonce = createAsyncThunk<TokenPair, string, { state: { auth: AuthState } }>(
@@ -43,14 +52,14 @@ export const exchangeNonce = createAsyncThunk<TokenPair, string, { state: { auth
 
 /**
  * Rotates the refresh token. Calls POST {apiBase}/refresh.
- * Returns the new token pair on success.
+ * In cookie mode, the refresh token is sent automatically as an HttpOnly cookie.
  */
 export const refreshTokens = createAsyncThunk<TokenPair, void, { state: { auth: AuthState } }>(
     'auth/refreshTokens',
     async (_, { getState, rejectWithValue }) =>
     {
-        const { _apiBase, refreshToken } = getState().auth;
-        if (!refreshToken)
+        const { _apiBase, refreshToken, _cookieRefresh } = getState().auth;
+        if (!_cookieRefresh && !refreshToken)
         {
             return rejectWithValue('No refresh token available.');
         }
@@ -59,7 +68,7 @@ export const refreshTokens = createAsyncThunk<TokenPair, void, { state: { auth: 
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ refreshToken }),
+            body: _cookieRefresh ? '{}' : JSON.stringify({ refreshToken }),
         });
 
         if (!res.ok)
@@ -74,21 +83,22 @@ export const refreshTokens = createAsyncThunk<TokenPair, void, { state: { auth: 
 
 /**
  * Revokes the current session. Calls POST {apiBase}/logout.
+ * In cookie mode, the refresh token is sent automatically as an HttpOnly cookie.
  * Always clears local state regardless of server response.
  */
 export const logout = createAsyncThunk<void, void, { state: { auth: AuthState } }>(
     'auth/logout',
     async (_, { getState }) =>
     {
-        const { _apiBase, refreshToken } = getState().auth;
-        if (!refreshToken) return;
+        const { _apiBase, refreshToken, _cookieRefresh } = getState().auth;
+        if (!_cookieRefresh && !refreshToken) return;
 
         // Best-effort — we clear state regardless of outcome
         await fetch(`${_apiBase}/logout`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ refreshToken }),
+            body: _cookieRefresh ? '{}' : JSON.stringify({ refreshToken }),
         }).catch(() => undefined);
     }
 );
@@ -101,16 +111,29 @@ const initialState: AuthState = {
     refreshToken: null,
     error: null,
     _apiBase: '',
+    _cookieRefresh: false,
 };
 
 export const authSlice = createSlice({
     name: 'auth',
     initialState,
     reducers: {
-        /** Sets the API base URL. Call once during store setup. */
-        configureAuth(state, action: PayloadAction<string>)
+        /**
+         * Configures the auth kit. Call once during store setup.
+         * Accepts either a plain API base URL string (backward compatible)
+         * or an AuthKitConfig object for additional options.
+         */
+        configureAuth(state, action: PayloadAction<string | AuthKitConfig>)
         {
-            state._apiBase = action.payload.replace(/\/$/, '');
+            if (typeof action.payload === 'string')
+            {
+                state._apiBase = action.payload.replace(/\/$/, '');
+            }
+            else
+            {
+                state._apiBase = action.payload.apiBase.replace(/\/$/, '');
+                state._cookieRefresh = action.payload.cookieRefresh ?? false;
+            }
         },
         /** Clears auth state without a network call. */
         clearAuth(state)
@@ -125,7 +148,8 @@ export const authSlice = createSlice({
         {
             state.status = 'authenticated';
             state.accessToken = action.payload.accessToken;
-            state.refreshToken = action.payload.refreshToken;
+            if (action.payload.refreshToken !== undefined)
+                state.refreshToken = action.payload.refreshToken;
             state.error = null;
         },
     },
@@ -142,7 +166,8 @@ export const authSlice = createSlice({
             {
                 state.status = 'authenticated';
                 state.accessToken = payload.accessToken;
-                state.refreshToken = payload.refreshToken;
+                if (payload.refreshToken !== undefined)
+                    state.refreshToken = payload.refreshToken;
                 state.error = null;
             })
             .addCase(exchangeNonce.rejected, (state, { payload }) =>
@@ -161,7 +186,8 @@ export const authSlice = createSlice({
             {
                 state.status = 'authenticated';
                 state.accessToken = payload.accessToken;
-                state.refreshToken = payload.refreshToken;
+                if (payload.refreshToken !== undefined)
+                    state.refreshToken = payload.refreshToken;
                 state.error = null;
             })
             .addCase(refreshTokens.rejected, (state, { payload }) =>

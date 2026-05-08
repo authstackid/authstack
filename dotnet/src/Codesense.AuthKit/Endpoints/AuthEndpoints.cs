@@ -89,11 +89,14 @@ public static class AuthEndpoints
 
             var frontendBase = BuildFrontendBase(options.Value, request);
 
+            var useHash = options.Value.UseHashCallback;
+
             // Extension flow: write tokens to AuthState, redirect to /ext-connected
             if (payload.ExtState is not null)
             {
                 await authStates.CompleteAsync(payload.ExtState, user.UserId, refreshToken);
-                return Results.Redirect($"{frontendBase}/#/ext-connected?state={Uri.EscapeDataString(payload.ExtState)}");
+                var extPath = useHash ? $"/#/ext-connected?state=" : $"/ext-connected?state=";
+                return Results.Redirect($"{frontendBase}{extPath}{Uri.EscapeDataString(payload.ExtState)}");
             }
 
             // Web flow: one-time nonce exchange — tokens are never placed in the browser URL.
@@ -101,7 +104,8 @@ public static class AuthEndpoints
             var nonce = auth.CreateRefreshToken();
             await authStates.CreateAsync(nonce);
             await authStates.CompleteAsync(nonce, user.UserId, refreshToken);
-            return Results.Redirect($"{frontendBase}/#/auth/callback?nonce={Uri.EscapeDataString(nonce)}");
+            var callbackPath = useHash ? "/#/auth/callback?nonce=" : "/auth/callback?nonce=";
+            return Results.Redirect($"{frontendBase}{callbackPath}{Uri.EscapeDataString(nonce)}");
         });
 
         // POST /refresh
@@ -109,9 +113,19 @@ public static class AuthEndpoints
             RefreshRequest body,
             ISessionStore sessions,
             IUserStore users,
-            IAuthService auth) =>
+            IAuthService auth,
+            IOptions<OAuthOptions> options,
+            HttpContext context) =>
         {
-            var session = await sessions.GetAsync(body.RefreshToken);
+            var opts = options.Value;
+            var incomingToken = opts.UseRefreshCookies
+                ? context.Request.Cookies[opts.RefreshCookieName]
+                : body.RefreshToken;
+
+            if (string.IsNullOrEmpty(incomingToken))
+                return Results.Unauthorized();
+
+            var session = await sessions.GetAsync(incomingToken);
             if (session is null)
                 return Results.Unauthorized();
 
@@ -119,7 +133,7 @@ public static class AuthEndpoints
             // to ensure immediate revocation. InMemory store is redundant but harmless.
             if (!DateTimeOffset.TryParse(session.ExpiresAt, out var expiresAt) || expiresAt < DateTimeOffset.UtcNow)
             {
-                await sessions.DeleteAsync(body.RefreshToken);
+                await sessions.DeleteAsync(incomingToken);
                 return Results.Unauthorized();
             }
 
@@ -132,9 +146,15 @@ public static class AuthEndpoints
             // This means repeatedly calling /refresh effectively extends the session lifetime indefinitely.
             // If absolute expiry is desired, the consuming application should apply its own time limit
             // (e.g., force full re-authentication after N days regardless of refresh activity).
-            await sessions.DeleteAsync(body.RefreshToken);
+            await sessions.DeleteAsync(incomingToken);
             var newRefreshToken = auth.CreateRefreshToken();
             await sessions.CreateAsync(user.UserId, newRefreshToken, session.Provider);
+
+            if (opts.UseRefreshCookies)
+            {
+                AppendRefreshCookie(context, opts, newRefreshToken, prefix);
+                return Results.Ok(new { accessToken = auth.IssueAccessToken(user) });
+            }
 
             return Results.Ok(new
             {
@@ -148,12 +168,22 @@ public static class AuthEndpoints
             LogoutRequest body,
             ISessionStore sessions,
             IEnumerable<IOAuthProvider> providers,
-            IAuthHooks hooks) =>
+            IAuthHooks hooks,
+            IOptions<OAuthOptions> options,
+            HttpContext context) =>
         {
-            if (string.IsNullOrWhiteSpace(body.RefreshToken))
+            var opts = options.Value;
+            var incomingToken = opts.UseRefreshCookies
+                ? context.Request.Cookies[opts.RefreshCookieName]
+                : body.RefreshToken;
+
+            if (!opts.UseRefreshCookies && string.IsNullOrWhiteSpace(incomingToken))
                 return Results.BadRequest(new { message = "refreshToken is required." });
 
-            var session = await sessions.GetAsync(body.RefreshToken);
+            var session = incomingToken is not null
+                ? await sessions.GetAsync(incomingToken)
+                : null;
+
             if (session is not null)
             {
                 // Attempt to revoke the token with the OAuth provider
@@ -162,7 +192,7 @@ public static class AuthEndpoints
                 {
                     try
                     {
-                        await provider.RevokeTokenAsync(body.RefreshToken);
+                        await provider.RevokeTokenAsync(incomingToken!);
                     }
                     catch
                     {
@@ -175,7 +205,12 @@ public static class AuthEndpoints
                 await hooks.OnSignedOutAsync(session.UserId, session.Provider);
             }
 
-            await sessions.DeleteAsync(body.RefreshToken);
+            if (incomingToken is not null)
+                await sessions.DeleteAsync(incomingToken);
+
+            if (opts.UseRefreshCookies)
+                DeleteRefreshCookie(context, opts, prefix);
+
             return Results.NoContent();
         });
 
@@ -217,6 +252,7 @@ public static class AuthEndpoints
             IAuthStateStore authStates,
             IUserStore users,
             IAuthService auth,
+            IOptions<OAuthOptions> options,
             HttpContext context) =>
         {
             // Used by both flows:
@@ -239,6 +275,14 @@ public static class AuthEndpoints
 
             // Prevent caching of tokens by browsers and intermediary proxies
             context.Response.Headers.CacheControl = "no-store";
+
+            var opts = options.Value;
+            if (opts.UseRefreshCookies)
+            {
+                AppendRefreshCookie(context, opts, refreshToken, prefix);
+                return Results.Ok(new { accessToken });
+            }
+
             return Results.Ok(new { accessToken, refreshToken });
         });
 
@@ -264,6 +308,25 @@ public static class AuthEndpoints
         if (!string.IsNullOrEmpty(options.CallbackBaseUrl)) return options.CallbackBaseUrl;
         return $"{request.Scheme}://{request.Host}";
     }
+
+    private static void AppendRefreshCookie(HttpContext ctx, OAuthOptions opts, string token, string prefix) =>
+        ctx.Response.Cookies.Append(opts.RefreshCookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Path = $"/{prefix.Trim('/')}/refresh",
+            MaxAge = TimeSpan.FromDays(opts.RefreshTokenDays),
+        });
+
+    private static void DeleteRefreshCookie(HttpContext ctx, OAuthOptions opts, string prefix) =>
+        ctx.Response.Cookies.Delete(opts.RefreshCookieName, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Path = $"/{prefix.Trim('/')}/refresh",
+        });
 
     private static async Task<(User user, bool isNew)> UpsertUserAsync(
         IUserStore users, OAuthUserInfo info, string provider)

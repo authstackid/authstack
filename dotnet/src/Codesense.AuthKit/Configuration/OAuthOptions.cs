@@ -23,6 +23,19 @@ public class OAuthOptions
     /// (e.g. "http://localhost:5173"). Defaults to CallbackBaseUrl when empty.</summary>
     public string FrontendUrl { get; set; } = string.Empty;
 
+    /// <summary>When true, the OAuth callback redirect uses a hash-based URL
+    /// (e.g. /#/auth/callback?nonce=...) for hash-routed SPAs.
+    /// When false (default), uses a path-based URL (/auth/callback?nonce=...) for History API SPAs.</summary>
+    public bool UseHashCallback { get; set; } = false;
+
+    /// <summary>When true, the refresh token is issued and consumed via an HttpOnly cookie
+    /// instead of the JSON response body. Requires HTTPS in production.</summary>
+    public bool UseRefreshCookies { get; set; } = false;
+
+    /// <summary>Name of the HttpOnly cookie used to store the refresh token.
+    /// Only relevant when UseRefreshCookies is true.</summary>
+    public string RefreshCookieName { get; set; } = "auth_rt";
+
     public ProviderOptions Google { get; set; } = new();
     public MicrosoftProviderOptions Microsoft { get; set; } = new();
     public ProviderOptions GitHub { get; set; } = new();

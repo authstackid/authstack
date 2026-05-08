@@ -19,7 +19,9 @@ Supported identity providers: **Google**, **Microsoft**, **GitHub**.
 
 - OAuth 2.0 sign-in via **Google**, **Microsoft**, and **GitHub**
 - Two auth flows: **Web** (SPA redirect) and **Extension** (browser extension polling)
-- JWT access tokens + opaque refresh tokens
+- JWT access tokens + opaque refresh tokens with rotation
+- HttpOnly cookie refresh tokens (opt-in) or JSON body (default)
+- History API and hash-based SPA routing support (configurable)
 - Pluggable storage: **DynamoDB** or **in-memory**
 - Lifecycle hooks (`IAuthHooks`) for post-sign-in side effects (e.g. account provisioning)
 - Fluent setup via `AddCodesenseAuthKit()`
@@ -47,6 +49,9 @@ dotnet add package Codesense.AuthKit
     "CallbackBaseUrl": "https://api.example.com",
     "FrontendUrl": "https://app.example.com",
     "Flows": "Web",
+    "UseHashCallback": false,
+    "UseRefreshCookies": false,
+    "RefreshCookieName": "auth_rt",
     "Google": {
       "ClientId": "...",
       "ClientSecret": "..."
@@ -64,6 +69,22 @@ dotnet add package Codesense.AuthKit
 ```
 
 Only configure the providers you want — unconfigured providers are not registered. `Flows` accepts `Web`, `Extension`, or `Web, Extension`.
+
+#### Configuration reference
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `JwtSecret` | string | — | Secret key used to sign JWT access tokens (min 32 chars) |
+| `JwtIssuer` | string | — | `iss` claim in issued JWTs |
+| `JwtAudience` | string | `""` | `aud` claim in issued JWTs. Leave empty to omit. |
+| `AccessTokenMinutes` | int | `15` | Access token lifetime in minutes |
+| `RefreshTokenDays` | int | `30` | Refresh token (session) lifetime in days. Sliding window — each refresh extends the expiry. |
+| `Flows` | string | `"Web"` | Which auth flows to enable: `Web`, `Extension`, or `Web, Extension` |
+| `CallbackBaseUrl` | string | *(derived from request)* | Base URL used to build the OAuth callback URI (e.g. `https://api.example.com`) |
+| `FrontendUrl` | string | *(same as CallbackBaseUrl)* | Base URL of the frontend SPA for post-auth redirects |
+| `UseHashCallback` | bool | `false` | When `false` (default), redirects to `/auth/callback?nonce=...` for History API SPAs. Set to `true` for hash-routed SPAs (`/#/auth/callback?nonce=...`). |
+| `UseRefreshCookies` | bool | `false` | When `true`, the refresh token is issued as an HttpOnly cookie instead of in the JSON response body. The `refreshToken` field is omitted from `/refresh` and `/exchange` responses. |
+| `RefreshCookieName` | string | `"auth_rt"` | Name of the HttpOnly refresh token cookie. Only used when `UseRefreshCookies` is `true`. |
 
 #### Setup
 
@@ -88,11 +109,11 @@ app.MapOAuthRoutes(); // default prefix: /api/v1/auth
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/v1/auth/login?provider=google` | Redirects to the provider's OAuth consent screen |
-| `GET` | `/api/v1/auth/callback` | Exchanges the auth code for tokens and redirects to the frontend |
-| `POST` | `/api/v1/auth/refresh` | Rotates a refresh token, returns new access + refresh tokens |
-| `POST` | `/api/v1/auth/logout` | Invalidates the current session |
+| `GET` | `/api/v1/auth/callback` | Exchanges the auth code and redirects to the frontend with a one-time nonce |
+| `GET` | `/api/v1/auth/exchange?state=<nonce>` | Exchanges the nonce for tokens. Used by the web flow once; polled by the extension flow until complete. |
+| `POST` | `/api/v1/auth/refresh` | Rotates the refresh token, returns a new access token (and refresh token if not using cookies) |
+| `POST` | `/api/v1/auth/logout` | Invalidates the current session and clears the refresh cookie if applicable |
 | `GET` | `/api/v1/auth/ext-connect` | *(Extension flow)* Starts OAuth from a browser extension |
-| `GET` | `/api/v1/auth/exchange` | *(Extension flow)* Polls until OAuth completes, then returns tokens |
 
 The route prefix can be changed:
 
@@ -150,7 +171,7 @@ app.MapOAuthRoutes().RequireRateLimiting("oauth");
 #### Features
 
 - `<oauth-sign-in-button>` — Lit web component that initiates the OAuth redirect
-- `<oauth-callback-handler>` — zero-UI element that strips the nonce from the URL and exchanges it for tokens
+- `<oauth-callback-handler>` — zero-UI element that strips the nonce from the URL and exchanges it for tokens. Works with both History API and hash-based routing automatically.
 - `authReducer` / `authSlice` — Redux slice with `configureAuth`, `refreshTokens`, `logout`, and token selectors
 - `createAuthenticatedBaseQuery` — RTK Query base query that injects `Bearer` tokens and handles 401 → refresh → retry automatically
 
@@ -176,9 +197,22 @@ export const store = configureStore({
     reducer: { auth: authReducer },
 });
 
-// Call once at app startup
-store.dispatch(configureAuth({ apiBase: 'https://api.example.com/api/v1/auth' }));
+// Simple setup — plain string still accepted
+store.dispatch(configureAuth('https://api.example.com/api/v1/auth'));
+
+// Or with options
+store.dispatch(configureAuth({
+    apiBase: 'https://api.example.com/api/v1/auth',
+    cookieRefresh: true,   // set to true when backend uses UseRefreshCookies
+}));
 ```
+
+#### `configureAuth` options
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `apiBase` | string | — | Base URL for all auth API calls |
+| `cookieRefresh` | bool | `false` | Set to `true` when the backend is configured with `UseRefreshCookies: true`. The refresh token is not stored in Redux state — the browser sends it automatically as an HttpOnly cookie. |
 
 #### Sign-in button
 
@@ -195,7 +229,7 @@ Theming is done entirely via CSS custom properties (`--oauth-btn-bg`, `--oauth-b
 
 #### Callback handler
 
-Place `<oauth-callback-handler>` on your `/#/auth/callback` route. It strips the nonce from the URL hash before any script or navigation history can see it, then exchanges it for tokens:
+Place `<oauth-callback-handler>` on your `/auth/callback` route (or `/#/auth/callback` for hash-routed SPAs). It automatically detects whether the nonce is in the URL search params (History API) or the hash fragment, strips it from the URL before any async work, then exchanges it for tokens.
 
 ```html
 <oauth-callback-handler
@@ -203,6 +237,8 @@ Place `<oauth-callback-handler>` on your `/#/auth/callback` route. It strips the
     redirect-to="/dashboard">
 </oauth-callback-handler>
 ```
+
+No routing-mode configuration is needed on the frontend — the component adapts to whichever URL format the backend generates based on its `UseHashCallback` setting.
 
 #### RTK Query base query
 
@@ -230,8 +266,8 @@ Automatically injects `Authorization: Bearer <token>` on every request. On a `40
 1. User clicks `<oauth-sign-in-button>` → browser navigates to `/login?provider=google`
 2. Server redirects to provider consent screen
 3. Provider redirects back to `/callback`
-4. Server redirects to `{FrontendUrl}/#/auth/callback?nonce=<one-time-token>`
-5. `<oauth-callback-handler>` exchanges the nonce for `{ accessToken, refreshToken }`
+4. Server redirects to `{FrontendUrl}/auth/callback?nonce=<one-time-token>` (or `/#/auth/callback?nonce=...` when `UseHashCallback: true`)
+5. `<oauth-callback-handler>` strips the nonce from the URL and exchanges it for tokens
 6. Tokens are stored in the Redux slice; `createAuthenticatedBaseQuery` handles refresh automatically
 
 ### Extension flow
@@ -239,6 +275,24 @@ Automatically injects `Authorization: Bearer <token>` on every request. On a `40
 1. Extension generates a unique `state` value and opens `/ext-connect?provider=google&state=<state>` in a browser tab
 2. User completes OAuth consent in the browser
 3. Extension polls `/exchange?state=<state>` until it receives `{ accessToken, refreshToken }`
+
+---
+
+## Deployment notes
+
+### HttpOnly cookie refresh tokens
+
+When `UseRefreshCookies: true`, the refresh token is scoped to the `/api/v1/auth/refresh` path only. For this to work correctly:
+
+- The UI and API must share the same origin (same domain via a reverse proxy or CDN)
+- All fetch calls must include `credentials: 'include'`
+- The frontend `configureAuth` call must set `cookieRefresh: true`
+
+The access token is still returned in the JSON response body and stored in Redux (in-memory). Only the long-lived refresh token moves to the cookie.
+
+### History API routing and CloudFront / CDN
+
+When using History API routing (`UseHashCallback: false`), the CDN or server must serve `index.html` for all non-API paths so that deep links and post-OAuth redirects to `/auth/callback` load the SPA. In CloudFront, configure a custom error response: `404 → /index.html, 200`.
 
 ---
 
@@ -255,4 +309,3 @@ cd ui && npm test
 ## License
 
 MIT
-

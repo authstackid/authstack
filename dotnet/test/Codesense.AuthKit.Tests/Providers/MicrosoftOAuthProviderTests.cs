@@ -40,7 +40,7 @@ public class MicrosoftOAuthProviderTests
         // Arrange
         var options = Options.Create(_oauthOptions);
         var httpClient = CreateMockHttpClient();
-        _mockHttpClientFactory.Setup(f => f.CreateClient(null)).Returns(httpClient);
+        _mockHttpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var provider = new MicrosoftOAuthProvider(_mockHttpClientFactory.Object, options, _mockLogger.Object);
 
@@ -57,7 +57,7 @@ public class MicrosoftOAuthProviderTests
         // Arrange
         var options = Options.Create(_oauthOptions);
         var httpClient = CreateMockHttpClient();
-        _mockHttpClientFactory.Setup(f => f.CreateClient(null)).Returns(httpClient);
+        _mockHttpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var provider = new MicrosoftOAuthProvider(_mockHttpClientFactory.Object, options, _mockLogger.Object);
         var redirectUri = "https://api.example.com/callback";
@@ -83,7 +83,7 @@ public class MicrosoftOAuthProviderTests
         _oauthOptions.Microsoft.Tenant = "contoso.onmicrosoft.com";
         var options = Options.Create(_oauthOptions);
         var httpClient = CreateMockHttpClient();
-        _mockHttpClientFactory.Setup(f => f.CreateClient(null)).Returns(httpClient);
+        _mockHttpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var provider = new MicrosoftOAuthProvider(_mockHttpClientFactory.Object, options, _mockLogger.Object);
 
@@ -134,7 +134,7 @@ public class MicrosoftOAuthProviderTests
         var refreshToken = "refresh-token-123";
         var options = Options.Create(_oauthOptions);
         var httpClient = CreateMockHttpClient();
-        _mockHttpClientFactory.Setup(f => f.CreateClient(null)).Returns(httpClient);
+        _mockHttpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var provider = new MicrosoftOAuthProvider(_mockHttpClientFactory.Object, options, _mockLogger.Object);
 
@@ -153,7 +153,7 @@ public class MicrosoftOAuthProviderTests
         var refreshToken = "refresh-token-456";
         var options = Options.Create(_oauthOptions);
         var httpClient = CreateMockHttpClient();
-        _mockHttpClientFactory.Setup(f => f.CreateClient(null)).Returns(httpClient);
+        _mockHttpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
 
         var provider = new MicrosoftOAuthProvider(_mockHttpClientFactory.Object, options, _mockLogger.Object);
 

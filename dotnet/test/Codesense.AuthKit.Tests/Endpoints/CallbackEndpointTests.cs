@@ -46,6 +46,23 @@ public class CallbackEndpointTests
         Assert.Equal(System.Net.HttpStatusCode.Redirect, response.StatusCode);
         var location = response.Headers.Location?.ToString();
         Assert.NotNull(location);
+        Assert.StartsWith("http://localhost:5173/auth/callback", location);
+        Assert.Contains("nonce=", location);
+    }
+
+    [Fact]
+    public async Task Callback_HashRouting_RedirectsWithHashPrefix()
+    {
+        await using var web = await TestWebApp.CreateAsync(useHashCallback: true);
+        var state = GetStateToken(web);
+
+        var response = await web.Client.GetAsync(
+            $"/api/v1/auth/callback?code=any&state={Uri.EscapeDataString(state)}",
+            HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location?.ToString();
+        Assert.NotNull(location);
         Assert.StartsWith("http://localhost:5173/#/auth/callback", location);
         Assert.Contains("nonce=", location);
     }
