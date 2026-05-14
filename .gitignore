@@ -1,6 +1,9 @@
 # SDK repos
 src/sdk/
 
+# Spec repo
+spec/
+
 # Visual Studio
 .vs/
 
@@ -13,10 +16,13 @@ src/sdk/
 # Secrets
 *.env
 .env
+appsettings.Development.json
 
 # OS
 .DS_Store
 Thumbs.db
+
+src/demo
 
 # Local
 var

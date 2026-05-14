@@ -6,12 +6,14 @@
 #   .\run ui install
 #   .\run ui build
 #   .\run ui test
+#   .\run demo build
+#   .\run demo dev
 #   .\run all build
 #   .\run all test
 
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('dotnet', 'ui', 'all')]
+    [ValidateSet('dotnet', 'ui', 'demo', 'all')]
     [string] $Target,
 
     [Parameter(Mandatory, Position = 1)]
@@ -54,11 +56,21 @@ switch ($Target) {
             Pop-Location
         }
     }
+    'demo' {
+        Write-Banner demo $Command -ExtraLine
+        $demoCsproj = Join-Path $root 'src\demo\Demo.csproj'
+        switch ($Command) {
+            'build' { dotnet build $demoCsproj }
+            'dev'   { dotnet run --project $demoCsproj }
+            default { Write-Error "Unknown demo command: $Command" ; exit 1 }
+        }
+    }
     'all' {
         switch ($Command) {
             'build' {
                 & $PSCommandPath dotnet build
                 & $PSCommandPath ui build
+                & $PSCommandPath demo build
             }
             'test' {
                 & $PSCommandPath dotnet test
