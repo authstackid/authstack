@@ -1,32 +1,16 @@
-# Build output
-bin/
-obj/
-ui/dist/
+# SDK repos
+src/sdk/
 
-# User-specific files
-*.user
-*.suo
+# Visual Studio
 .vs/
-.github/skills
-
-# Rider
-.idea/
 
 # VS Code
 .vscode/
 
-# Node
-node_modules
-
-# NuGet
-*.nupkg
-*.snupkg
-project.lock.json
-packages/
+# GitHub
+.github/skills
 
 # Secrets
-appsettings.*.json
-!appsettings.json
 *.env
 .env
 
@@ -34,11 +18,5 @@ appsettings.*.json
 .DS_Store
 Thumbs.db
 
-# tests
-TestResults
-
-# var
+# Local
 var
-
-# Publishing notes
-PUBLISH.md

@@ -30,7 +30,7 @@ function Write-Banner([string] $target, [string] $command, [switch] $ExtraLine) 
 switch ($Target) {
     'dotnet' {
         Write-Banner dotnet $Command -ExtraLine
-        $sln = Join-Path $root 'dotnet\Codesense.AuthKit.sln'
+        $sln = Join-Path $root 'src\sdk\authstack-dotnet\Codesense.AuthStack.sln'
         switch ($Command) {
             'build'   { dotnet build   $sln }
             'test'    { dotnet test    $sln }
@@ -41,7 +41,7 @@ switch ($Target) {
     }
     'ui' {
         Write-Banner ui $Command
-        $uiDir = Join-Path $root 'ui'
+        $uiDir = Join-Path $root 'src\sdk\authstack-ui'
         Push-Location $uiDir
         try {
             switch ($Command) {
