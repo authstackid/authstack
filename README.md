@@ -1,10 +1,6 @@
 ﻿# AuthStack
 
-AuthStack is a self-hosted, full-stack authentication library — backend logic and frontend components that cover authentication end-to-end. Apps bring configuration; AuthStack handles the rest.
-
-It is the integration layer between an identity provider and every app that connects to it. OAuth callback handling, token issuance, nonce exchange, refresh rotation, logout, and the frontend components to wire it all together — all of it ships in AuthStack. Apps stop rebuilding it from scratch.
-
-Supported protocols: **OAuth 2.0 / OIDC**, **SAML 2.0**, **Magic Links**.
+AuthStack handles the OAuth complexity for you — redirects, callbacks, token exchange, and session management. `Codesense.AuthStack` covers the backend for ASP.NET Core, and `@codesense/authstack-ui` provides ready-to-use sign-in components for the frontend. Configure your providers and sign in. Supports GitHub, Google, Microsoft, or any OIDC compliant IDP.
 
 ---
 
