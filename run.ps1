@@ -10,10 +10,17 @@
 #   .\run demo dev
 #   .\run all build
 #   .\run all test
+#   .\run dynamo start — start shared infra (_local) then provision authstack tables
+#   .\run dynamo stop  — remove authstack table-init container (shared infra keeps running)
+#   .\run dynamo view  — open DynamoDB Admin UI
+#
+#   Shared infra (DynamoDB, Mailpit) lives in _local/. Start/stop it directly:
+#     cd ..\_local && docker compose up -d
+#     cd ..\_local && docker compose down
 
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('dotnet', 'ui', 'demo', 'all')]
+    [ValidateSet('dotnet', 'ui', 'demo', 'all', 'dynamo')]
     [string] $Target,
 
     [Parameter(Mandatory, Position = 1)]
@@ -77,6 +84,31 @@ switch ($Target) {
                 & $PSCommandPath ui test
             }
             default { Write-Error "Unknown all command: $Command" ; exit 1 }
+        }
+    }
+    'dynamo' {
+        Write-Banner dynamo $Command
+        $localDir = Join-Path $root '..\_local'
+        $dockerDir = Join-Path $root 'src\demo\docker'
+        switch ($Command) {
+            'start' {
+                Push-Location $localDir
+                try   { docker compose up -d }
+                finally { Pop-Location }
+                Push-Location $dockerDir
+                try   { docker compose -f dynamo.yml up --wait }
+                finally { Pop-Location }
+            }
+            'stop' {
+                Push-Location $dockerDir
+                try   { docker compose -f dynamo.yml down }
+                finally { Pop-Location }
+            }
+            'view' {
+                Write-Host "Opening DynamoDB Admin UI at http://localhost:8001"
+                Start-Process 'http://localhost:8001'
+            }
+            default { Write-Error "Unknown dynamo command: $Command" ; exit 1 }
         }
     }
 }
