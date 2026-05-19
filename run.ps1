@@ -8,6 +8,9 @@
 #   .\run ui test
 #   .\run demo build
 #   .\run demo dev
+#   .\run cli install
+#   .\run cli build
+#   .\run cli check [-- --api <url> --provider <id> --no-follow]
 #   .\run all build
 #   .\run all test
 #   .\run dynamo start — start shared infra (_local) then provision authstack tables
@@ -20,11 +23,14 @@
 
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('dotnet', 'ui', 'demo', 'all', 'dynamo')]
+    [ValidateSet('dotnet', 'ui', 'cli', 'demo', 'all', 'dynamo')]
     [string] $Target,
 
     [Parameter(Mandatory, Position = 1)]
-    [string] $Command
+    [string] $Command,
+
+    [Parameter(ValueFromRemainingArguments)]
+    [string[]] $Rest
 )
 
 $root = $PSScriptRoot
@@ -63,6 +69,22 @@ switch ($Target) {
             Pop-Location
         }
     }
+    'cli' {
+        Write-Banner cli $Command
+        $cliDir = Join-Path $root 'src\sdk\authstack-cli'
+        Push-Location $cliDir
+        try {
+            switch ($Command) {
+                'install' { npm install }
+                'build'   { npm run build }
+                'check'   { node dist/index.js check @Rest }
+                'hint'    { node dist/index.js hint }
+                default   { Write-Error "Unknown cli command: $Command" ; exit 1 }
+            }
+        } finally {
+            Pop-Location
+        }
+    }
     'demo' {
         Write-Banner demo $Command -ExtraLine
         $demoCsproj = Join-Path $root 'src\demo\Demo.csproj'
@@ -77,6 +99,7 @@ switch ($Target) {
             'build' {
                 & $PSCommandPath dotnet build
                 & $PSCommandPath ui build
+                & $PSCommandPath cli build
                 & $PSCommandPath demo build
             }
             'test' {
