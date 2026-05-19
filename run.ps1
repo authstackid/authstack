@@ -39,7 +39,7 @@ function Write-Banner([string] $target, [string] $command, [switch] $ExtraLine) 
 switch ($Target) {
     'dotnet' {
         Write-Banner dotnet $Command -ExtraLine
-        $sln = Join-Path $root 'src\sdk\authstack-dotnet\Codesense.AuthStack.sln'
+        $sln = Join-Path $root 'src\sdk\authstack-dotnet\AuthStackId.AuthStack.sln'
         switch ($Command) {
             'build'   { dotnet build   $sln }
             'test'    { dotnet test    $sln }

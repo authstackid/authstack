@@ -1,6 +1,6 @@
 ﻿# AuthStack
 
-AuthStack handles the OAuth complexity for you — redirects, callbacks, token exchange, and session management. `Codesense.AuthStack` covers the backend for ASP.NET Core, and `@codesense/authstack-ui` provides ready-to-use sign-in components for the frontend. Configure your providers and sign in. Supports GitHub, Google, Microsoft, or any OIDC compliant IDP.
+AuthStack handles the OAuth complexity for you — redirects, callbacks, token exchange, and session management. `Codesense.AuthStack` covers the backend for ASP.NET Core, and `@authstackid/authstack-ui` provides ready-to-use sign-in components for the frontend. Configure your providers and sign in. Supports GitHub, Google, Microsoft, or any OIDC compliant IDP.
 
 ---
 
@@ -8,8 +8,8 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 
 | Package | Repo | Published as | Language |
 |---------|------|-------------|----------|
-| `authstack-ui` | `codesensedev/authstack-ui` | `@codesense/authstack-ui` (npm) | TypeScript |
-| `authstack-dotnet` | `codesensedev/authstack-dotnet` | `Codesense.AuthStack` (NuGet) | C# / .NET |
+| `authstack-ui` | `authstackid/authstack-ui` | `@authstackid/authstack-ui` (npm) | TypeScript |
+| `authstack-dotnet` | `authstackid/authstack-dotnet` | `Codesense.AuthStack` (NuGet) | C# / .NET |
 
 `authstack-ui` is framework-agnostic — it depends only on the AuthStack endpoint contract, not on the backend language. Any backend that satisfies the contract works with `authstack-ui` unchanged.
 
@@ -19,11 +19,11 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 
 | Repo | Visibility | Purpose |
 |------|------------|---------|
-| `codesensedev/authstack` | Private | This repo — design docs, local dev environment |
-| `codesensedev/authstack-spec` | Public | OpenAPI spec — the endpoint contract between `authstack-ui` and any backend |
-| `codesensedev/authstack-ui` | Public | npm package source |
-| `codesensedev/authstack-dotnet` | Public | NuGet package source |
-| `codesensedev/authstack-demo` | Public | Reference app — clone, configure, get working auth |
+| `authstackid/authstack` | Private | This repo — design docs, local dev environment |
+| `authstackid/authstack-spec` | Public | OpenAPI spec — the endpoint contract between `authstack-ui` and any backend |
+| `authstackid/authstack-ui` | Public | npm package source |
+| `authstackid/authstack-dotnet` | Public | NuGet package source |
+| `authstackid/authstack-demo` | Public | Reference app — clone, configure, get working auth |
 
 ---
 
@@ -33,8 +33,8 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 authstack/                      ← this repo
 ├── src/
 │   ├── sdk/
-│   │   ├── authstack-ui/       ← gitignored — clone of codesensedev/authstack-ui
-│   │   └── authstack-dotnet/   ← gitignored — clone of codesensedev/authstack-dotnet
+│   │   ├── authstack-ui/       ← gitignored — clone of authstackid/authstack-ui
+│   │   └── authstack-dotnet/   ← gitignored — clone of authstackid/authstack-dotnet
 │   └── demo/                   ← reference app, references SDKs via local paths
 └── docs/
 ```
@@ -48,8 +48,8 @@ authstack/                      ← this repo
 ### 1. Clone the SDK repos into `src/sdk/`
 
 ```bash
-git clone https://github.com/codesensedev/authstack-ui src/sdk/authstack-ui
-git clone https://github.com/codesensedev/authstack-dotnet src/sdk/authstack-dotnet
+git clone https://github.com/authstackid/authstack-ui src/sdk/authstack-ui
+git clone https://github.com/authstackid/authstack-dotnet src/sdk/authstack-dotnet
 ```
 
 ### 2. Configure the demo
@@ -81,9 +81,9 @@ cd src/demo/ui && npm install && npm run dev
 
 ## Endpoint Contract
 
-The contract between `authstack-ui` and any backend lives in `codesensedev/authstack-spec` as an OpenAPI spec (`openapi.yaml`). Any backend that satisfies it is fully compatible with `authstack-ui`.
+The contract between `authstack-ui` and any backend lives in `authstackid/authstack-spec` as an OpenAPI spec (`openapi.yaml`). Any backend that satisfies it is fully compatible with `authstack-ui`.
 
-- **`authstack-ui`** installs `@codesense/authstack-spec` as a dev dependency; `openapi-typescript` generates `src/contract.ts` at build time.
+- **`authstack-ui`** installs `@authstackid/authstack-spec` as a dev dependency; `openapi-typescript` generates `src/contract.ts` at build time.
 - **`authstack-dotnet`** fetches the spec in CI; an `openapi-diff` step fails the build if the implementation diverges.
 
 Consuming apps never interact with the spec directly — they install the published SDKs, which are already validated against it.
