@@ -1,6 +1,6 @@
 ﻿# AuthStack
 
-AuthStack handles the OAuth complexity for you — redirects, callbacks, token exchange, and session management. `Codesense.AuthStack` covers the backend for ASP.NET Core, and `@authstackid/authstack-ui` provides ready-to-use sign-in components for the frontend. Configure your providers and sign in. Supports GitHub, Google, Microsoft, or any OIDC compliant IDP.
+AuthStack handles the OAuth complexity for you — redirects, callbacks, token exchange, and session management. `AuthStackId.AuthStack` covers the backend for ASP.NET Core, and `@authstackid/authstack-ui` provides ready-to-use sign-in components for the frontend. Configure your providers and sign in. Supports GitHub, Google, Microsoft, or any OIDC compliant IDP.
 
 ---
 
@@ -9,7 +9,7 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 | Package | Repo | Published as | Language |
 |---------|------|-------------|----------|
 | `authstack-ui` | `authstackid/authstack-ui` | `@authstackid/authstack-ui` (npm) | TypeScript |
-| `authstack-dotnet` | `authstackid/authstack-dotnet` | `Codesense.AuthStack` (NuGet) | C# / .NET |
+| `authstack-dotnet` | `authstackid/authstack-dotnet` | `AuthStackId.AuthStack` (NuGet) | C# / .NET |
 
 `authstack-ui` is framework-agnostic — it depends only on the AuthStack endpoint contract, not on the backend language. Any backend that satisfies the contract works with `authstack-ui` unchanged.
 
