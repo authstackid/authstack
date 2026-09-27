@@ -8,7 +8,7 @@ License inquiries: license@authstack.id
 
 ## Choosing Your License
 
-AuthStack is available under three license tiers: a free Community License for individuals and qualifying organizations, a Professional License for mid-size commercial use, and an Enterprise License for larger organizations. All license tiers receive the complete feature set — no capabilities are gated behind paid plans, with the exception of SAML, which is an add-on for Professional and included in Enterprise.
+AuthStack is available under three license tiers: a free Community License for individuals and qualifying organizations, a Professional License for mid-size commercial use, and an Enterprise License for larger organizations. All license tiers receive the complete auth feature set — OAuth, OIDC, and SAML are available at every tier. Licensing determines the terms of use, not the auth protocols available. Management surface add-ons (SCIM provisioning, Admin Portal, SIEM streaming) are available at the Enterprise tier.
 
 ### Definitions
 
@@ -22,7 +22,7 @@ The Software is licensed for use in Production Apps that authenticate the licens
 
 ### Equal Features Across All Tiers
 
-Every user of AuthStack, regardless of license tier, has access to the same library, the same protocol implementations, and the same security defaults. Licensing determines the terms of use, not the features available.
+Every user of AuthStack, regardless of license tier, has access to the same library, the same protocol implementations (OAuth, OIDC, SAML), and the same security defaults. Licensing determines the terms of use and access to management surface add-ons, not the auth protocols available.
 
 ### Transitive Dependency
 
