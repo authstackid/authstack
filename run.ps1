@@ -16,6 +16,8 @@
 #   .\run dynamo start — start shared infra (_local) then provision authstack tables
 #   .\run dynamo stop  — remove authstack table-init container (shared infra keeps running)
 #   .\run dynamo view  — open DynamoDB Admin UI
+#   .\run pages sync   — copy LICENSE into the authstack.id site (codesense\pages\authstack)
+#   .\run pages check  — fail if the site's copy of LICENSE differs from this one
 #
 #   Shared infra (DynamoDB, Mailpit) lives in _local/. Start/stop it directly:
 #     cd ..\_local && docker compose up -d
@@ -23,7 +25,7 @@
 
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('dotnet', 'ui', 'cli', 'demo', 'all', 'dynamo')]
+    [ValidateSet('dotnet', 'ui', 'cli', 'demo', 'all', 'dynamo', 'pages')]
     [string] $Target,
 
     [Parameter(Mandatory, Position = 1)]
@@ -132,6 +134,29 @@ switch ($Target) {
                 Start-Process 'http://localhost:8001'
             }
             default { Write-Error "Unknown dynamo command: $Command" ; exit 1 }
+        }
+    }
+    'pages' {
+        Write-Banner pages $Command
+        # The site shows LICENSE as it is, so the repo-root file stays the source and the site's copy is
+        # generated from it. `check` is for CI and for a quick look before committing the site.
+        $license  = Join-Path $root 'LICENSE'
+        $siteCopy = Join-Path $root '..\codesense\pages\authstack\www\content\LICENSE.md'
+        switch ($Command) {
+            'sync' {
+                Copy-Item -LiteralPath $license -Destination $siteCopy -Force
+                Write-Host "LICENSE -> $siteCopy"
+            }
+            'check' {
+                if (-not (Test-Path -LiteralPath $siteCopy)) {
+                    Write-Error "Missing $siteCopy (run '.\run pages sync')" ; exit 1
+                }
+                if ((Get-FileHash -LiteralPath $license).Hash -ne (Get-FileHash -LiteralPath $siteCopy).Hash) {
+                    Write-Error "$siteCopy differs from LICENSE (run '.\run pages sync')" ; exit 1
+                }
+                Write-Host "LICENSE copy is current"
+            }
+            default { Write-Error "Unknown pages command: $Command" ; exit 1 }
         }
     }
 }
