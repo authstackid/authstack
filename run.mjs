@@ -17,7 +17,7 @@ const USAGE = `Usage: node run.mjs <target> <command>
   dynamo stop         remove the authstack table-init container (the shared infra keeps running)
   dynamo view         open the DynamoDB Admin UI
 
-  pages sync          copy LICENSE into the authstack.id site (codesense/pages/authstack)
+  pages sync          copy LICENSE into the authstack.id site (repos/authstack-pages)
   pages check         fail if the site's copy of LICENSE differs from this one
 
 The shared infra (DynamoDB, Mailpit) lives in _local. Start or stop it directly:
@@ -25,16 +25,16 @@ The shared infra (DynamoDB, Mailpit) lives in _local. Start or stop it directly:
   cd ../_local && docker compose down`;
 
 const ROOT = import.meta.dirname;
-const SDK = join(ROOT, 'src', 'sdk');
-const SOLUTION = join(SDK, 'authstack-dotnet', 'AuthStackId.AuthStack.sln');
-const UI = join(SDK, 'authstack-ui');
-const CLI = join(SDK, 'authstack-cli');
+const REPOS = join(ROOT, 'repos');
+const SOLUTION = join(REPOS, 'authstack-dotnet', 'AuthStackId.AuthStack.sln');
+const UI = join(REPOS, 'authstack-ui');
+const CLI = join(REPOS, 'authstack-cli');
 const CLI_ENTRY = join(CLI, 'dist', 'index.js');
-const DEMO = join(ROOT, 'src', 'demo', 'Demo.csproj');
-const DEMO_DOCKER = join(ROOT, 'src', 'demo', 'docker');
+const DEMO = join(REPOS, 'authstack-demo', 'Demo.csproj');
+const DEMO_DOCKER = join(REPOS, 'authstack-demo', 'docker');
 const LOCAL = join(ROOT, '..', '_local');
 const LICENSE = join(ROOT, 'LICENSE');
-const SITE_LICENSE = join(ROOT, '..', 'codesense', 'pages', 'authstack', 'www', 'content', 'LICENSE.md');
+const SITE_LICENSE = join(REPOS, 'authstack-pages', 'www', 'content', 'LICENSE.md');
 
 const dotnet = verb => () => exec('dotnet', [verb, SOLUTION]);
 

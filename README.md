@@ -31,51 +31,45 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 
 ```
 authstack/                      ← this repo
-├── src/
-│   ├── sdk/
-│   │   ├── authstack-ui/       ← gitignored — clone of authstackid/authstack-ui
-│   │   └── authstack-dotnet/   ← gitignored — clone of authstackid/authstack-dotnet
-│   └── demo/                   ← reference app, references SDKs via local paths
-└── docs/
+├── run.mjs                     ← development commands; `node run.mjs` lists them
+└── repos/                      ← gitignored — the other AuthStack repos, each cloned under its GitHub name
+    ├── authstack-spec/         ← authstackid/authstack-spec
+    ├── authstack-ui/           ← authstackid/authstack-ui
+    ├── authstack-dotnet/       ← authstackid/authstack-dotnet
+    ├── authstack-cli/          ← authstackid/authstack-cli
+    ├── authstack-demo/         ← authstackid/authstack-demo, references the SDKs via local paths
+    └── authstack-pages/        ← the authstack.id site (not a repo yet)
 ```
 
-`src/sdk/` is gitignored. Each SDK is an independent public repo cloned into that folder. The demo references them via local paths — no publish step needed during development. When the SDKs stabilize, any app can consume the published packages instead.
+`repos/` is gitignored. The demo references the SDKs next to it via local paths — no publish step needed during development. When the SDKs stabilize, any app can consume the published packages instead.
 
 ---
 
 ## Local Development Setup
 
-### 1. Clone the SDK repos into `src/sdk/`
+### 1. Clone the repos into `repos/`
 
 ```bash
-git clone https://github.com/authstackid/authstack-ui src/sdk/authstack-ui
-git clone https://github.com/authstackid/authstack-dotnet src/sdk/authstack-dotnet
+git clone https://github.com/authstackid/authstack-spec repos/authstack-spec
+git clone https://github.com/authstackid/authstack-ui repos/authstack-ui
+git clone https://github.com/authstackid/authstack-dotnet repos/authstack-dotnet
+git clone https://github.com/authstackid/authstack-cli repos/authstack-cli
+git clone https://github.com/authstackid/authstack-demo repos/authstack-demo
 ```
 
 ### 2. Configure the demo
 
-Copy `.env.example` to `.env` inside `src/demo/` and fill in your provider credentials:
-
-```env
-LOCAL_SDK=true
-
-Google__ClientId=...
-Google__ClientSecret=...
-GitHub__ClientId=...
-GitHub__ClientSecret=...
-```
-
-`LOCAL_SDK=true` activates local path references to the SDK repos. Without it, the demo pulls from the published npm / NuGet packages — useful for testing a release.
+Follow `repos/authstack-demo/README.md`: create an OAuth app with a provider and put its credentials in the demo's settings.
 
 ### 3. Run the demo
 
 ```bash
-# Backend
-cd src/demo/api && dotnet run
-
-# Frontend
-cd src/demo/ui && npm install && npm run dev
+node run.mjs ui install
+node run.mjs ui build
+node run.mjs demo dev
 ```
+
+The demo serves `authstack-ui`'s UMD build from `repos/authstack-ui/dist/umd`, so build the UI first.
 
 ---
 

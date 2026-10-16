@@ -11,10 +11,7 @@
 .github/skills
 
 # Repos
-spec/
-src/demo
-src/sdk/
-
+repos/
 
 # Local
 var
