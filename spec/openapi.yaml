@@ -1,0 +1,524 @@
+openapi: 3.1.0
+
+info:
+  title: AuthStack Endpoint Contract
+  version: 0.1.0
+  description: |
+    The integration boundary between authstack-ui and any backend implementation.
+    Any backend that satisfies this contract is fully compatible with authstack-ui.
+
+    The route prefix is configurable per app — set to whatever fits the app's API
+    structure (e.g. /authstack).
+
+servers:
+  - url: '{baseUrl}/{prefix}'
+    variables:
+      baseUrl:
+        default: http://localhost
+        description: Base URL of the application
+      prefix:
+        default: authstack
+        description: Configurable route prefix
+
+paths:
+
+  /providers:
+    get:
+      operationId: getProviders
+      summary: List configured providers
+      description: |
+        Returns the list of configured authentication providers and their types.
+        Used by the authstack CLI and optionally by authstack-ui in dev mode to
+        verify provider configuration. Public — no authentication required.
+      responses:
+        '200':
+          description: Configured providers
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderInfo'
+
+  /oauth/login:
+    get:
+      operationId: oauthLogin
+      summary: Initiate OAuth flow
+      description: Redirects the browser to the OAuth provider's authorization URL.
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Provider name (e.g. google, github, microsoft, or a custom OIDC provider name)
+      responses:
+        '302':
+          description: Redirect to provider authorization URL
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /oauth/callback:
+    get:
+      operationId: oauthCallback
+      summary: OAuth callback
+      description: |
+        Receives the authorization code from the provider. Exchanges it for tokens,
+        resolves or creates a user, then redirects to /exchange with a short-lived
+        nonce. If the email is unrecognized, redirects to registration UI instead.
+
+        **Every failure here is a redirect, never a body.** This endpoint is reached by
+        a top-level browser navigation from the provider, so a JSON response renders as
+        raw text on the API origin with no frontend code in a position to catch it. On
+        any failure the browser is redirected to the same frontend callback route,
+        carrying `?error=<code>` in place of `?nonce=`, and no user or session is
+        created. `provider` is added when naming one helps the frontend decide what to
+        offer next; it is omitted when the id came from the request rather than from a
+        provider the server resolved.
+
+        No message text is ever placed in that URL. Free text in a query string that a
+        page then renders lets anyone put their own words on the application's own
+        domain, and a sign-in failure screen is where that would be most convincing.
+        The wording belongs to the code, and lives in the frontend.
+
+        Codes: `token_invalid`, `state_replayed`, `csrf_missing`, `csrf_invalid`,
+        `provider_unknown`, `provider_error`, `email_unverified`,
+        `email_unverified_action_required` — see ErrorResponse.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to exchange endpoint (authenticated) or registration UI (new user)
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /saml/{provider}/login:
+    get:
+      operationId: samlLogin
+      summary: Initiate SAML SP-initiated flow
+      description: Redirects the browser to the IdP's SSO URL with a SAML AuthnRequest.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+          description: SAML provider name (e.g. okta, azure)
+      responses:
+        '302':
+          description: Redirect to IdP SSO URL
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /saml/{provider}/callback:
+    post:
+      operationId: samlCallback
+      summary: SAML assertion handler
+      description: |
+        Receives and validates the SAML assertion posted by the IdP. Resolves user,
+        then redirects to /exchange with a nonce. New users are redirected to registration UI.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                SAMLResponse:
+                  type: string
+                RelayState:
+                  type: string
+      responses:
+        '302':
+          description: Redirect to exchange endpoint or registration UI
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /saml/{provider}/metadata:
+    get:
+      operationId: samlMetadata
+      summary: SP metadata for IdP configuration
+      description: Returns SAML Service Provider metadata XML so IdPs can auto-configure against AuthStack.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: SP metadata XML
+          content:
+            application/xml:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /magic-link/send:
+    post:
+      operationId: magicLinkSend
+      summary: Send a magic link email
+      description: |
+        Generates a single-use magic link token and sends it to the provided email address.
+        Always returns the same response regardless of whether the email exists in the
+        user store (email enumeration defense).
+        Rate limited to 3 requests per email per 10 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MagicLinkSendRequest'
+      responses:
+        '200':
+          description: Request accepted — email sent if address is recognized
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+        '429':
+          $ref: '#/components/responses/Error'
+
+  /magic-link/verify:
+    get:
+      operationId: magicLinkVerify
+      summary: Verify a magic link token
+      description: |
+        Validates the token. Single-use — invalidated immediately on first use.
+        Expires after 15 minutes. Resolves user; new users are redirected to registration UI.
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to exchange endpoint or registration UI
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /exchange:
+    get:
+      operationId: exchange
+      summary: Exchange nonce for tokens
+      description: |
+        The SPA calls this endpoint after a redirect-based flow (OAuth, SAML, magic link)
+        to redeem the short-lived nonce issued by the backend. Returns access token and
+        optionally a refresh token (absent in cookie mode).
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Short-lived nonce issued by the backend after a successful auth flow
+      responses:
+        '200':
+          description: Exchange result
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExchangeResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /register:
+    post:
+      operationId: register
+      summary: Confirm opt-in registration
+      description: |
+        Called after the user fills the registration form. Creates the AuthStackUser
+        and issues tokens. The state token carries the pending registration context from
+        the earlier auth flow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: Registration complete — tokens issued
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /refresh:
+    post:
+      operationId: refresh
+      summary: Rotate refresh token
+      description: |
+        Exchanges a refresh token for a new access token and rotated refresh token.
+        In cookie mode, the refresh token is sent via HttpOnly cookie and the response
+        body contains only the new access token — refreshToken is absent from both
+        request and response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: New access token (and refresh token in non-cookie mode)
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /logout:
+    post:
+      operationId: logout
+      summary: Revoke session
+      description: |
+        Revokes the session associated with the refresh token. In cookie mode, the
+        refresh token is read from the HttpOnly cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '200':
+          description: Session revoked
+        '400':
+          $ref: '#/components/responses/Error'
+
+components:
+
+  schemas:
+
+    ProviderInfo:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: string
+          description: Provider identifier (e.g. google, github, magic-link)
+        type:
+          type: string
+          enum: [oauth, oidc, magic-link]
+          description: Provider protocol type
+
+    MagicLinkSendRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    RegisterRequest:
+      type: object
+      required: [state, name]
+      properties:
+        state:
+          type: string
+          description: Pending registration nonce from the earlier auth flow
+        name:
+          type: string
+          description: Display name chosen by the user (pre-filled from provider, editable)
+
+    RefreshRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: Omitted in cookie mode — browser sends the HttpOnly cookie automatically
+
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          description: Omitted in cookie mode — browser sends the HttpOnly cookie automatically
+
+    ExchangeResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, registration_required, pending, failed]
+          description: |
+            ok — authenticated, tokens included.
+            registration_required — new user, no tokens; email and displayName included for pre-filling registration form.
+            pending — OAuth not yet complete (extension flow).
+            failed — the sign-in this state was waiting for was refused or errored. The
+            extension flow needs this: its client polls against a state token created before
+            the provider redirect, and without it the poll answers `pending` until the TTL
+            runs out and the person is told nothing. Stop polling and show the `error` code.
+            Reported once — the state is deleted with the answer, so a later poll is a 404.
+        accessToken:
+          type: string
+          description: Present when status is ok
+        refreshToken:
+          type: string
+          description: Present when status is ok and backend is not in cookie mode
+        redirectUrl:
+          type: string
+          description: App-specific destination; component navigates here automatically when present
+        email:
+          type: string
+          description: Present when status is registration_required
+        name:
+          type: string
+          description: Provider-supplied name hint; present when status is registration_required
+        error:
+          type: string
+          description: |
+            Present when status is failed. One of the callback codes on ErrorResponse, never an
+            exception message. Safe to map to displayed wording the same way the browser flow does.
+
+    TokenResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+          description: Absent in cookie mode
+        redirectUrl:
+          type: string
+          description: App-specific destination; component navigates here automatically when present
+
+    RefreshResponse:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+          description: Absent in cookie mode
+
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum:
+            - token_invalid
+            - token_expired
+            - token_already_used
+            - validation_error
+            - invalid_email
+            - email_unverified
+            - email_unverified_action_required
+            - state_replayed
+            - csrf_missing
+            - csrf_invalid
+            - provider_unknown
+            - provider_error
+            - session_revoked
+            - registration_pending
+            - registration_conflict
+            - rate_limited
+          description: |
+            Machine-readable error code.
+
+            Most of these appear in this response body. Eight of them are also, or only, the
+            vocabulary `/oauth/callback` reports failures with — it is reached by a browser
+            navigation, so it carries them on a redirect as `?error=<code>` instead of
+            answering a body. They are listed together because they are one vocabulary, and
+            because the wording has to be written down somewhere both sides can read.
+
+            The callback's codes, and what the frontend should do with each:
+
+            `token_invalid` — the state token was missing, malformed, expired, or not signed
+            by this backend. Start again.
+
+            `state_replayed` — a valid state token used twice. A duplicated callback, or a
+            replay. Start again.
+
+            `csrf_missing` / `csrf_invalid` — the binding cookie was absent or did not match,
+            so this callback cannot be tied to a sign-in that began in this browser. Start
+            again.
+
+            `provider_unknown` — the state token named a provider that is not registered.
+            Configuration drift between issuing the token and returning with it. No `provider`
+            parameter accompanies this one, because the name came from the request.
+
+            `provider_error` — the code exchange failed: the token endpoint, the id_token
+            validation, or the provider's own API. Technical, and worth retrying.
+
+            `email_unverified` — the identity provider could not prove the address belongs to
+            the person signing in. Terminal for that provider: retrying with it fails the same
+            way, so offer the others. Display exactly:
+            "Seems we are not able to verify your email. Try a different provider or email
+            identity." It deliberately names no claim, tenant or API check.
+
+            `email_unverified_action_required` — same refusal, but the provider named something
+            the person can change on their own account, so this screen offers a retry with the
+            same provider as well as the alternatives. The only provider that produces it today
+            is GitHub, for an account with no verified primary address or only a noreply alias.
+        message:
+          type: string
+          description: Human-readable error description
+
+  headers:
+    X-AuthStack:
+      description: |
+        License status. Present on every auth endpoint response, and listed in
+        Access-Control-Expose-Headers so cross-origin clients can read it.
+        authstack-ui reads this and renders attribution for unregistered and expired.
+        A successful response without the header is treated as unregistered. An error
+        response without it is ignored, because it may come from a proxy rather than
+        the AuthStack backend.
+      required: true
+      schema:
+        type: string
+        enum: [ok, unregistered, expired]
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
