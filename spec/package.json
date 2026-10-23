@@ -1,0 +1,13 @@
+{
+  "name": "@authstackid/authstack-spec",
+  "version": "0.1.0",
+  "description": "AuthStack endpoint contract — OpenAPI spec",
+  "license": "MIT",
+  "main": "openapi.yaml",
+  "files": [
+    "openapi.yaml"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
