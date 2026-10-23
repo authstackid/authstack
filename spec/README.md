@@ -8,11 +8,7 @@ Any backend that satisfies this contract is fully compatible with `authstack-ui`
 
 Use `openapi.yaml` as your build target. Your implementation is compatible with `authstack-ui` when it satisfies this contract.
 
-The spec is published to npm as `@authstackid/authstack-spec`:
-
-```sh
-npm install --save-dev @authstackid/authstack-spec
-```
+This folder is the npm package `@authstackid/authstack-spec`.
 
 ## Route prefix
 

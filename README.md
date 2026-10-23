@@ -31,7 +31,7 @@ AuthStack handles the OAuth complexity for you — redirects, callbacks, token e
 ```
 authstack/                      ← this repo
 ├── run.mjs                     ← development commands; `node run.mjs` lists them
-├── spec/                       ← the endpoint contract: openapi.yaml, published as @authstackid/authstack-spec
+├── spec/                       ← the endpoint contract: openapi.yaml, the npm package @authstackid/authstack-spec
 └── repos/                      ← gitignored — the other AuthStack repos, each cloned under its GitHub name
     ├── authstack-ui/           ← authstackid/authstack-ui
     ├── authstack-dotnet/       ← authstackid/authstack-dotnet
@@ -73,7 +73,7 @@ The demo serves `authstack-ui`'s UMD build from `repos/authstack-ui/dist/umd`, s
 
 ## Endpoint Contract
 
-The contract between `authstack-ui` and any backend lives in [`spec/`](spec) as an OpenAPI spec (`openapi.yaml`), published to npm as `@authstackid/authstack-spec`. Any backend that satisfies it is fully compatible with `authstack-ui`.
+The contract between `authstack-ui` and any backend lives in [`spec/`](spec) as an OpenAPI spec (`openapi.yaml`), packaged for npm as `@authstackid/authstack-spec`. Any backend that satisfies it is fully compatible with `authstack-ui`.
 
 Consuming apps never interact with the spec directly — they install the published SDKs, which follow it.
 
