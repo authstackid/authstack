@@ -425,6 +425,130 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /passkey/devices:
+    get:
+      operationId: passkeyDevices
+      summary: List the signed-in user's passkeys
+      description: |
+        The signed-in user's passkeys, oldest first, named by the access token (the
+        `Authorization: Bearer` header, or the access-token cookie in cookie mode). Only the
+        fields a person needs to tell them apart: the public key, the signature counter and
+        the authenticator model stay on the server.
+      responses:
+        '200':
+          description: The passkeys, possibly none
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyDeviceList'
+        '401':
+          description: '`sign_in_required`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /passkey/devices/{credentialId}:
+    patch:
+      operationId: passkeyRename
+      summary: Rename one of the signed-in user's passkeys
+      description: |
+        Sets the label shown in the list, so a person can tell their passkeys apart. A
+        passkey that belongs to another user answers exactly like one that doesn't exist.
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The passkey's credential ID, base64url, as the list returns it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRenameRequest'
+      responses:
+        '200':
+          description: The renamed passkey
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyDevice'
+        '400':
+          description: '`invalid_name` — empty, over 64 characters, or with a control character'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`sign_in_required`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`passkey_not_found` — no such passkey, or it belongs to another user'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: passkeyRemove
+      summary: Remove one of the signed-in user's passkeys
+      description: |
+        Removes the passkey, so it can no longer sign in, and deletes the sessions it signed
+        in, also after they rotated. That is how a lost or stolen device loses access: one that
+        is still signed in is signed out at its next refresh. The user's other sessions stay.
+        A device that signed in with a phone's passkey by QR code used the phone's passkey, so
+        removing the phone's passkey signs that device out as well.
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The passkey's credential ID, base64url, as the list returns it
+      responses:
+        '204':
+          description: Removed
+        '401':
+          description: '`sign_in_required`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`passkey_not_found` — no such passkey, or it belongs to another user'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /exchange:
     get:
       operationId: exchange
@@ -605,6 +729,43 @@ components:
         credential:
           $ref: '#/components/schemas/PasskeyAuthenticationCredential'
 
+    PasskeyDevice:
+      type: object
+      required: [credentialId, name, createdAt, lastUsedAt]
+      properties:
+        credentialId:
+          type: string
+          description: The WebAuthn credential ID, base64url. Names the passkey in the paths.
+        name:
+          type: string
+          description: The label the user gave it. Empty until they name it.
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: When it last signed in. Equals `createdAt` until it has.
+
+    PasskeyDeviceList:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyDevice'
+
+    PasskeyRenameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Trimmed before it is stored. No control characters.
+
     PasskeyRegistrationCredential:
       type: object
       description: The `PublicKeyCredential` from `create()` in WebAuthn JSON form (`toJSON()`), binary fields base64url.
@@ -773,6 +934,8 @@ components:
             - challenge_invalid
             - passkey_invalid
             - passkey_unknown
+            - passkey_not_found
+            - invalid_name
             - sign_in_required
           description: |
             Machine-readable error code.
@@ -783,8 +946,9 @@ components:
             `challenge_invalid` (start the ceremony again), `passkey_invalid` (the response did
             not verify, including a signature counter that went backwards), `passkey_unknown`
             (the passkey isn't registered here), `sign_in_required` (adding a passkey without a
-            code needs a signed-in user), `registration_conflict`, `rate_limited` and
-            `user_locked`.
+            code, or listing, renaming or removing passkeys, needs a signed-in user),
+            `passkey_not_found` (renaming or removing a passkey that doesn't exist or isn't the
+            user's), `invalid_name`, `registration_conflict`, `rate_limited` and `user_locked`.
 
             Most of these appear in this response body. Eight of them are also, or only, the
             vocabulary `/oauth/callback` reports failures with — it is reached by a browser
