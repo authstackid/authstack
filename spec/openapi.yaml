@@ -223,6 +223,208 @@ paths:
         '400':
           $ref: '#/components/responses/Error'
 
+  /passkey/register/code:
+    post:
+      operationId: passkeyRegisterCode
+      summary: Email a code that proves an address
+      description: |
+        Emails a 6-digit code to the address. Entering it at /passkey/register/begin proves
+        the address, the same proof a magic link gives: the code is single-use, valid for
+        10 minutes, and void after 5 wrong tries. Answers the same whether or not the
+        address has an account.
+
+        At most 3 codes per address per 10 minutes. The limit applies to every address
+        alike, so its 429 says nothing about whether one has an account.
+
+        Present only when the backend can send email. Without it, passkeys can only be
+        added by a signed-in user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyCodeRequest'
+      responses:
+        '200':
+          description: Request accepted — the code is sent if the address can receive email
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+        '400':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+
+  /passkey/register/begin:
+    post:
+      operationId: passkeyRegisterBegin
+      summary: Start registering a passkey
+      description: |
+        Returns the options for `navigator.credentials.create()` and a challenge id to send
+        back with the result.
+
+        With `email` and `code`: registration for that address — a sign-up, or a new passkey
+        for an existing account, for instance one whose devices are all gone. With neither:
+        a new passkey for the signed-in user, named by the access token (the
+        `Authorization: Bearer` header, or the access-token cookie in cookie mode).
+
+        The options ask for a discoverable credential with user verification required, ES256
+        (COSE -7) or RS256 (COSE -257), and attestation `none`. The user's existing passkeys
+        are in `excludeCredentials`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterBeginRequest'
+      responses:
+        '200':
+          description: Creation options
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyOptionsResponse'
+        '400':
+          description: '`code_invalid` — the code was wrong, expired, used, or void'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`sign_in_required` — no code and no signed-in user'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /passkey/register/complete:
+    post:
+      operationId: passkeyRegisterComplete
+      summary: Verify and store a new passkey
+      description: |
+        Verifies the authenticator's response (challenge, origin, RP ID, user verification)
+        and stores the public key. A registration that began with an email code creates the
+        account if the address is new, and signs the user in. One that began from a
+        signed-in user only adds the passkey: that user already has a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterCompleteRequest'
+      responses:
+        '200':
+          description: Registered by email code — signed in
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '204':
+          description: Added to the signed-in user's account
+        '400':
+          description: '`challenge_invalid` — unknown, expired or used; start again'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`passkey_invalid` or `sign_in_required`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`registration_conflict` — the address gained another account meanwhile; start again'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /passkey/login/begin:
+    post:
+      operationId: passkeyLoginBegin
+      summary: Start a passkey sign-in
+      description: |
+        Returns the options for `navigator.credentials.get()` and a challenge id. Takes no
+        identifier and names no credentials: `allowCredentials` is empty, so the browser
+        offers whichever passkeys it holds for the site, and the answer is the same for
+        everyone. Used both for conditional UI (`mediation: 'conditional'`) and for a modal
+        prompt.
+      responses:
+        '200':
+          description: Request options
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyOptionsResponse'
+
+  /passkey/login/complete:
+    post:
+      operationId: passkeyLoginComplete
+      summary: Verify a passkey sign-in
+      description: |
+        Verifies the assertion against the stored public key, checks that the user handle
+        names the credential's account, and signs the user in. A signature counter that the
+        authenticator keeps must rise; a 0 stored and received means it keeps none. A
+        counter that doesn't rise is refused as a possible clone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyLoginCompleteRequest'
+      responses:
+        '200':
+          description: Signed in
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: '`challenge_invalid` — unknown, expired or used; start again'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: |
+            `passkey_unknown` — the passkey isn't registered here, typically one removed on the
+            server but still on the device. `passkey_invalid` — the response didn't verify.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /exchange:
     get:
       operationId: exchange
@@ -337,10 +539,10 @@ components:
       properties:
         id:
           type: string
-          description: Provider identifier (e.g. google, github, magic-link)
+          description: Provider identifier (e.g. google, github, magic-link, passkey)
         type:
           type: string
-          enum: [oauth, oidc, magic-link]
+          enum: [oauth, oidc, magic-link, passkey]
           description: Provider protocol type
 
     MagicLinkSendRequest:
@@ -350,6 +552,113 @@ components:
         email:
           type: string
           format: email
+
+    PasskeyCodeRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    PasskeyRegisterBeginRequest:
+      type: object
+      description: Both fields for a registration by email code; neither for the signed-in user.
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          description: The 6-digit code from the email. Spaces are ignored.
+
+    PasskeyOptionsResponse:
+      type: object
+      required: [challengeId, options]
+      properties:
+        challengeId:
+          type: string
+          description: Opaque, single-use. Send it back with the authenticator's response.
+        options:
+          type: object
+          description: |
+            `PublicKeyCredentialCreationOptions` (register) or
+            `PublicKeyCredentialRequestOptions` (sign-in) in their WebAuthn JSON form: binary
+            fields (`challenge`, `user.id`, credential `id`s) are base64url strings. Valid for
+            the backend's challenge lifetime, 5 minutes by default.
+
+    PasskeyRegisterCompleteRequest:
+      type: object
+      required: [challengeId, credential]
+      properties:
+        challengeId:
+          type: string
+        credential:
+          $ref: '#/components/schemas/PasskeyRegistrationCredential'
+
+    PasskeyLoginCompleteRequest:
+      type: object
+      required: [challengeId, credential]
+      properties:
+        challengeId:
+          type: string
+        credential:
+          $ref: '#/components/schemas/PasskeyAuthenticationCredential'
+
+    PasskeyRegistrationCredential:
+      type: object
+      description: The `PublicKeyCredential` from `create()` in WebAuthn JSON form (`toJSON()`), binary fields base64url.
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+          enum: [public-key]
+        response:
+          type: object
+          required: [attestationObject, clientDataJSON]
+          properties:
+            attestationObject:
+              type: string
+            clientDataJSON:
+              type: string
+            transports:
+              type: array
+              items:
+                type: string
+        clientExtensionResults:
+          type: object
+
+    PasskeyAuthenticationCredential:
+      type: object
+      description: The `PublicKeyCredential` from `get()` in WebAuthn JSON form (`toJSON()`), binary fields base64url.
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+          enum: [public-key]
+        response:
+          type: object
+          required: [authenticatorData, clientDataJSON, signature, userHandle]
+          properties:
+            authenticatorData:
+              type: string
+            clientDataJSON:
+              type: string
+            signature:
+              type: string
+            userHandle:
+              type: string
+              description: The user ID the passkey was registered with. Always present for discoverable credentials.
+        clientExtensionResults:
+          type: object
 
     RegisterRequest:
       type: object
@@ -459,8 +768,23 @@ components:
             - registration_pending
             - registration_conflict
             - rate_limited
+            - user_locked
+            - code_invalid
+            - challenge_invalid
+            - passkey_invalid
+            - passkey_unknown
+            - sign_in_required
           description: |
             Machine-readable error code.
+
+            The passkey endpoints answer with bodies, since they are fetch calls rather than
+            navigations. Their codes: `code_invalid` (the email code was wrong, expired, used,
+            or void after 5 wrong tries — one code for all four, so a guess learns nothing),
+            `challenge_invalid` (start the ceremony again), `passkey_invalid` (the response did
+            not verify, including a signature counter that went backwards), `passkey_unknown`
+            (the passkey isn't registered here), `sign_in_required` (adding a passkey without a
+            code needs a signed-in user), `registration_conflict`, `rate_limited` and
+            `user_locked`.
 
             Most of these appear in this response body. Eight of them are also, or only, the
             vocabulary `/oauth/callback` reports failures with — it is reached by a browser
