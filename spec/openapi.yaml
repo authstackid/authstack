@@ -188,7 +188,10 @@ paths:
         Generates a single-use magic link token and sends it to the provided email address.
         Always returns the same response regardless of whether the email exists in the
         user store (email enumeration defense).
-        Rate limited to 3 requests per email per 10 minutes.
+
+        Limited per address, by default to 3 links per 10 minutes; the backend's configuration
+        can change both numbers. The limit applies to every address alike, so its 429 says
+        nothing about whether one has an account.
       requestBody:
         required: true
         content:
@@ -233,8 +236,9 @@ paths:
         10 minutes, and void after 5 wrong tries. Answers the same whether or not the
         address has an account.
 
-        At most 3 codes per address per 10 minutes. The limit applies to every address
-        alike, so its 429 says nothing about whether one has an account.
+        Limited per address, by default to 3 codes per hour; the backend's configuration can
+        change both numbers. The limit applies to every address alike, so its 429 says
+        nothing about whether one has an account.
 
         Present only when the backend can send email. Without it, passkeys can only be
         added by a signed-in user.
