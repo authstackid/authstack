@@ -711,6 +711,12 @@ components:
             fields (`challenge`, `user.id`, credential `id`s) are base64url strings. Valid for
             the backend's challenge lifetime, 5 minutes by default.
 
+            When the backend asks for the WebAuthn PRF output (`EnablePrf`), both carry
+            `extensions.prf.eval.first`: the app's salt, base64url, which is SHA-256 of
+            `authstack-prf-v1:` followed by the RP ID. It is the same for registration and
+            sign-in. The client hands the output to the app and sends none of it back (see
+            `clientExtensionResults`).
+
     PasskeyRegisterCompleteRequest:
       type: object
       required: [challengeId, credential]
@@ -792,6 +798,9 @@ components:
                 type: string
         clientExtensionResults:
           type: object
+          description: |
+            The client's extension results. `prf.results` is left out: the PRF output stays in
+            the browser. `prf.enabled` may be sent.
 
     PasskeyAuthenticationCredential:
       type: object
@@ -820,6 +829,9 @@ components:
               description: The user ID the passkey was registered with. Always present for discoverable credentials.
         clientExtensionResults:
           type: object
+          description: |
+            The client's extension results. `prf.results` is left out: the PRF output stays in
+            the browser. `prf.enabled` may be sent.
 
     RegisterRequest:
       type: object
