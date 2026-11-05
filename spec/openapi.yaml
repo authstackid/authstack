@@ -89,11 +89,15 @@ paths:
         `email_unverified_action_required` — see ErrorResponse.
 
         **A sign-in started at `/oauth/ext-connect` returns to the extension instead.** The
-        redirect goes to the extension's `redirect_uri`, never to the frontend: `?nonce=` on
-        success, a fresh one-time value the extension redeems at `/exchange` with its
-        verifier, and on failure `?error=` with the same codes, and `provider` where the
-        web flow adds it. The extension flow always creates the user, so it never asks for
-        registration.
+        redirect goes to the extension's `redirect_uri`: `?nonce=` on success, a fresh
+        one-time value the extension redeems at `/exchange` with its verifier, and on
+        failure `?error=` with the same codes, and `provider` where the web flow adds it.
+        The one exception is `token_invalid`. The redirect URI travels inside the state
+        token, so a state token that can't be read (expired after its 5 minutes, malformed,
+        or not signed by this backend) can't say whose sign-in it was, and that failure goes
+        to the frontend's callback route in both flows. An extension then learns of it when
+        the person closes the window and `launchWebAuthFlow` rejects. The extension flow
+        always creates the user, so it never asks for registration.
       parameters:
         - name: code
           in: query
@@ -129,8 +133,9 @@ paths:
         opens this URL with `chrome.identity.launchWebAuthFlow`, or `browser.identity` in
         Firefox, sending the verifier's S256 challenge as `state` and its own redirect URI.
         The backend redirects to the provider, and `/oauth/callback` then redirects to
-        `redirect_uri` with `?nonce=` or `?error=`. The extension trades the nonce and its
-        verifier for tokens at `/exchange`.
+        `redirect_uri` with `?nonce=` or `?error=`, except for a state token it can't read
+        (see /oauth/callback). The extension trades the nonce and its verifier for tokens at
+        `/exchange`.
 
         **Why both.** Anyone can send a signed-in person a link to this endpoint, and a
         provider signs a returning user in without a prompt, so whoever writes the link
@@ -643,8 +648,8 @@ paths:
         `/oauth/ext-connect`. Without the verifier, or with a wrong one, the answer is the
         404 an unknown nonce gets, and the sign-in stays redeemable by the extension.
 
-        A nonce is redeemed once. There is nothing to poll: a nonce exists only once its
-        sign-in is complete, or waits for registration.
+        A nonce hands over tokens once. There is nothing to poll: a nonce exists only once
+        its sign-in is complete, or waits for registration.
       parameters:
         - name: state
           in: query
@@ -1060,8 +1065,9 @@ components:
             vocabulary `/oauth/callback` reports failures with — it is reached by a browser
             navigation, so it carries them on a redirect as `?error=<code>` instead of
             answering a body: to the frontend, or for a sign-in an extension started, to the
-            extension's redirect URI. They are listed together because they are one vocabulary, and
-            because the wording has to be written down somewhere both sides can read.
+            extension's redirect URI, all but `token_invalid` (see /oauth/callback). They are
+            listed together because they are one vocabulary, and because the wording has to be
+            written down somewhere both sides can read.
 
             The callback's codes, and what the frontend should do with each:
 
