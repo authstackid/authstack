@@ -87,6 +87,17 @@ paths:
         Codes: `token_invalid`, `state_replayed`, `csrf_missing`, `csrf_invalid`,
         `provider_unknown`, `provider_error`, `email_unverified`,
         `email_unverified_action_required` — see ErrorResponse.
+
+        **A sign-in started at `/oauth/ext-connect` returns to the extension instead.** The
+        redirect goes to the extension's `redirect_uri`: `?nonce=` on success, a fresh
+        one-time value the extension redeems at `/exchange` with its verifier, and on
+        failure `?error=` with the same codes, and `provider` where the web flow adds it.
+        The one exception is `token_invalid`. The redirect URI travels inside the state
+        token, so a state token that can't be read (expired after its 5 minutes, malformed,
+        or not signed by this backend) can't say whose sign-in it was, and that failure goes
+        to the frontend's callback route in both flows. An extension then learns of it when
+        the person closes the window and `launchWebAuthFlow` rejects. The extension flow
+        always creates the user, so it never asks for registration.
       parameters:
         - name: code
           in: query
@@ -108,6 +119,76 @@ paths:
           description: Redirect to exchange endpoint (authenticated) or registration UI (new user)
         '400':
           $ref: '#/components/responses/Error'
+
+  /oauth/ext-connect:
+    get:
+      operationId: oauthExtConnect
+      summary: Start a sign-in for a browser extension
+      description: |
+        Starts an OAuth sign-in whose result goes to a browser extension rather than the
+        frontend. The backend serves it only when it has the extension flow enabled; it
+        answers 404 otherwise.
+
+        The extension makes a PKCE code verifier (RFC 7636 §4.1: 43–128 characters), and
+        opens this URL with `chrome.identity.launchWebAuthFlow`, or `browser.identity` in
+        Firefox, sending the verifier's S256 challenge as `state` and its own redirect URI.
+        The backend redirects to the provider, and `/oauth/callback` then redirects to
+        `redirect_uri` with `?nonce=` or `?error=`, except for a state token it can't read
+        (see /oauth/callback). The extension trades the nonce and its verifier for tokens at
+        `/exchange`.
+
+        **Why both.** Anyone can send a signed-in person a link to this endpoint, and a
+        provider signs a returning user in without a prompt, so whoever writes the link
+        must not get the result. They chose the challenge, so they hold its verifier: the
+        verifier alone doesn't stop them. What does is that the result goes only to a
+        redirect URI the backend lists, which is the extension's, in the person's own
+        browser. The verifier then binds the nonce to the extension that started the
+        sign-in, so a nonce seen in transit is worth nothing without it.
+
+        `redirect_uri` must equal one of the backend's configured extension redirect URIs
+        exactly, as OAuth compares redirect URIs. Any other is refused with a 400 and never
+        redirected to. `state` is never used as a key, so no caller can collide with one
+        the backend made.
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Provider name, as for /oauth/login
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
+          description: |
+            The S256 challenge of the extension's code verifier:
+            base64url(SHA-256(ASCII(verifier))), without padding.
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+          description: |
+            The extension's redirect URI, such as `https://<extension-id>.chromiumapp.org/`
+            from `chrome.identity.getRedirectURL()`. One of the backend's configured
+            extension redirect URIs, exactly.
+      responses:
+        '302':
+          description: Redirect to provider authorization URL
+        '400':
+          description: |
+            `validation_error` for a `state` that isn't an S256 challenge or a
+            `redirect_uri` that isn't configured, `provider_unknown` for an unknown
+            provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The backend doesn't have the extension flow enabled
 
   /saml/{provider}/login:
     get:
@@ -561,6 +642,14 @@ paths:
         The SPA calls this endpoint after a redirect-based flow (OAuth, SAML, magic link)
         to redeem the short-lived nonce issued by the backend. Returns access token and
         optionally a refresh token (absent in cookie mode).
+
+        A browser extension redeems the nonce `/oauth/callback` sent to its redirect URI
+        the same way, adding `verifier`: the PKCE code verifier whose challenge it sent to
+        `/oauth/ext-connect`. Without the verifier, or with a wrong one, the answer is the
+        404 an unknown nonce gets, and the sign-in stays redeemable by the extension.
+
+        A nonce hands over tokens once. There is nothing to poll: a nonce exists only once
+        its sign-in is complete, or waits for registration.
       parameters:
         - name: state
           in: query
@@ -568,6 +657,14 @@ paths:
           schema:
             type: string
           description: Short-lived nonce issued by the backend after a successful auth flow
+        - name: verifier
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |
+            The extension flow only: the PKCE code verifier whose S256 challenge the
+            extension sent to /oauth/ext-connect as `state`.
       responses:
         '200':
           description: Exchange result
@@ -580,6 +677,15 @@ paths:
                 $ref: '#/components/schemas/ExchangeResponse'
         '400':
           $ref: '#/components/responses/Error'
+        '404':
+          description: |
+            `token_invalid`: the nonce is unknown, expired or already redeemed, or it is an
+            extension's and the verifier is missing or wrong. One answer for all, so a
+            caller learns nothing about which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /register:
     post:
@@ -868,16 +974,10 @@ components:
       properties:
         status:
           type: string
-          enum: [ok, registration_required, pending, failed]
+          enum: [ok, registration_required]
           description: |
             ok — authenticated, tokens included.
             registration_required — new user, no tokens; email and displayName included for pre-filling registration form.
-            pending — OAuth not yet complete (extension flow).
-            failed — the sign-in this state was waiting for was refused or errored. The
-            extension flow needs this: its client polls against a state token created before
-            the provider redirect, and without it the poll answers `pending` until the TTL
-            runs out and the person is told nothing. Stop polling and show the `error` code.
-            Reported once — the state is deleted with the answer, so a later poll is a 404.
         accessToken:
           type: string
           description: Present when status is ok
@@ -893,11 +993,6 @@ components:
         name:
           type: string
           description: Provider-supplied name hint; present when status is registration_required
-        error:
-          type: string
-          description: |
-            Present when status is failed. One of the callback codes on ErrorResponse, never an
-            exception message. Safe to map to displayed wording the same way the browser flow does.
 
     TokenResponse:
       type: object
@@ -969,8 +1064,10 @@ components:
             Most of these appear in this response body. Eight of them are also, or only, the
             vocabulary `/oauth/callback` reports failures with — it is reached by a browser
             navigation, so it carries them on a redirect as `?error=<code>` instead of
-            answering a body. They are listed together because they are one vocabulary, and
-            because the wording has to be written down somewhere both sides can read.
+            answering a body: to the frontend, or for a sign-in an extension started, to the
+            extension's redirect URI, all but `token_invalid` (see /oauth/callback). They are
+            listed together because they are one vocabulary, and because the wording has to be
+            written down somewhere both sides can read.
 
             The callback's codes, and what the frontend should do with each:
 
