@@ -76,8 +76,10 @@ paths:
         Redirects the browser to the OAuth provider's authorization URL.
 
         Reached by a navigation, so a request it can't serve also redirects, to the frontend
-        callback route with `?error=`: `validation_error` without a provider, and
-        `provider_unknown` for one the backend doesn't have.
+        callback route with `?error=`: `validation_error` without a provider,
+        `provider_unknown` for one the backend doesn't have, and `provider_error` when the
+        provider can't be reached to start the sign-in, such as an OpenID Connect provider
+        whose discovery document can't be fetched.
       parameters:
         - name: provider
           in: query
@@ -182,6 +184,9 @@ paths:
         redirect URI the backend lists, which is the extension's, in the person's own
         browser. The verifier then binds the nonce to the extension that started the
         sign-in, so a nonce seen in transit is worth nothing without it.
+
+        Once `redirect_uri` has been checked, a provider that can't be reached to start the
+        sign-in (see /oauth/login) redirects there with `?error=provider_error`.
 
         `redirect_uri` must equal one of the backend's configured extension redirect URIs
         exactly, as OAuth compares redirect URIs. Any other is refused with a 400 and never
@@ -1225,7 +1230,8 @@ components:
 
             `provider_error` — the code exchange failed: the token endpoint, the id_token
             validation, or the provider's own API. Also a provider that came back with an error
-            other than `access_denied`, or with no code. Technical, and worth retrying.
+            other than `access_denied`, or with no code, and a provider that couldn't be reached
+            to start the sign-in at `/oauth/login`. Technical, and worth retrying.
 
             `provider_denied` — the provider came back with `access_denied`: the person cancelled
             there, or the provider refused. Offer the providers again.
