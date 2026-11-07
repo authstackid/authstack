@@ -79,7 +79,8 @@ paths:
         callback route with `?error=`: `validation_error` without a provider,
         `provider_unknown` for one the backend doesn't have, and `provider_error` when the
         provider can't be reached to start the sign-in, such as an OpenID Connect provider
-        whose discovery document can't be fetched.
+        whose discovery document can't be fetched. That one carries `provider`, the name of the
+        provider the backend resolved.
       parameters:
         - name: provider
           in: query
@@ -185,13 +186,13 @@ paths:
         browser. The verifier then binds the nonce to the extension that started the
         sign-in, so a nonce seen in transit is worth nothing without it.
 
-        Once `redirect_uri` has been checked, a provider that can't be reached to start the
-        sign-in (see /oauth/login) redirects there with `?error=provider_error`.
-
         `redirect_uri` must equal one of the backend's configured extension redirect URIs
         exactly, as OAuth compares redirect URIs. Any other is refused with a 400 and never
         redirected to. `state` is never used as a key, so no caller can collide with one
         the backend made.
+
+        Once `redirect_uri` has been checked, a provider that can't be reached to start the
+        sign-in (see /oauth/login) redirects there with `?error=provider_error`.
       parameters:
         - name: provider
           in: query
@@ -220,7 +221,9 @@ paths:
             extension redirect URIs, exactly.
       responses:
         '302':
-          description: Redirect to provider authorization URL
+          description: |
+            Redirect to the provider's authorization URL, or to the extension's `redirect_uri`
+            with `?error=`
         '400':
           description: |
             `validation_error` for a `state` that isn't an S256 challenge or a
@@ -1202,12 +1205,13 @@ components:
             Most of these appear in this response body. The endpoints a browser reaches by
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
             (see the frontend callback route in the description at the top): `/oauth/login`
-            (`validation_error`, `provider_unknown`), `/magic-link/verify` (`link_expired`,
-            `token_invalid`, `user_locked`), and `/oauth/callback`, whose ten codes are below. For
-            a sign-in an extension started, the callback sends them to the extension's redirect
-            URI, all but `token_invalid` (see /oauth/callback). They are listed together because
-            they are one vocabulary, and because the wording has to be written down somewhere both
-            sides can read.
+            (`validation_error`, `provider_unknown`, `provider_error`), `/magic-link/verify`
+            (`link_expired`, `token_invalid`, `user_locked`), and `/oauth/callback`, whose ten
+            codes are below. For a sign-in an extension started, the callback sends them to the
+            extension's redirect URI, all but `token_invalid` (see /oauth/callback), and
+            `/oauth/ext-connect` sends its `provider_error` there itself. They are listed together
+            because they are one vocabulary, and because the wording has to be written down
+            somewhere both sides can read.
 
             `link_expired` — the magic link is expired, already used, or unknown. Request a new
             one.
