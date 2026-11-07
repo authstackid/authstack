@@ -16,8 +16,8 @@ info:
     there to read it. They end by redirecting to one route of the frontend, carrying
     `?nonce=` on success or `?error=<code>` on failure (see ErrorResponse). The route is
     `/auth/callback` on the frontend's origin unless the backend is configured otherwise
-    (`FrontendCallbackPath` in the .NET package), and `/#/auth/callback` for an app that
-    routes in the hash.
+    (`FrontendCallbackPath` in the .NET package). For an app that routes in the hash, the
+    same path goes after `/#`: `/#/auth/callback` by default.
 
     **Sessions are cookies.** A sign-in sets the session in an HttpOnly cookie, which only
     the backend reads: `/refresh` rotates it and `/logout` ends it, and neither takes a
@@ -29,10 +29,11 @@ info:
     come, and no backend serves it yet. A backend that doesn't serve one is still
     compatible.
 
-    **Not part of this contract.** The .NET package's admin area, at `{prefix}/admin`, and
-    the `{prefix}/admin/api/*` routes its page calls, belong to that package. The page is
-    built into it and served by the backend itself, and only that page calls those routes,
-    from the same version, so no other backend needs them.
+    **Not part of this contract.** The .NET package's admin area, everything under
+    `{prefix}/admin`, belongs to that package: its page, the page's assets and deep links,
+    and the `{prefix}/admin/api/*` routes the page calls. The page is built into the
+    package and served by the backend itself, and only that page calls those routes, from
+    the same version, so no other backend needs them.
 
 servers:
   - url: '{baseUrl}/{prefix}'
@@ -235,7 +236,9 @@ paths:
       description: |
         Planned: no backend serves the SAML endpoints yet.
 
-        Redirects the browser to the IdP's SSO URL with a SAML AuthnRequest.
+        Redirects the browser to the IdP's SSO URL with a SAML AuthnRequest. Reached by a
+        navigation, so a provider it doesn't have redirects to the frontend callback route
+        with `?error=provider_unknown`.
       parameters:
         - name: provider
           in: path
@@ -245,11 +248,7 @@ paths:
           description: SAML provider name (e.g. okta, azure)
       responses:
         '302':
-          description: Redirect to IdP SSO URL
-        '400':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
+          description: Redirect to the IdP's SSO URL, or to the frontend callback route with `?error=`
 
   /saml/{provider}/callback:
     post:
@@ -259,8 +258,11 @@ paths:
       description: |
         Planned: no backend serves the SAML endpoints yet.
 
-        Receives and validates the SAML assertion posted by the IdP. Resolves user,
-        then redirects to /exchange with a nonce. New users are redirected to registration UI.
+        Receives and validates the SAML assertion posted by the IdP and resolves the user,
+        then redirects to the frontend callback route with a `?nonce=` to redeem at /exchange,
+        as /oauth/callback does. For an address with no account, that /exchange answers
+        `registration_required`. The IdP posts the browser here, so every failure redirects to
+        the same route with `?error=`.
       parameters:
         - name: provider
           in: path
@@ -280,9 +282,7 @@ paths:
                   type: string
       responses:
         '302':
-          description: Redirect to exchange endpoint or registration UI
-        '400':
-          $ref: '#/components/responses/Error'
+          description: Redirect to the frontend callback route with `?nonce=` or `?error=`
 
   /saml/{provider}/metadata:
     get:
@@ -329,7 +329,9 @@ paths:
               $ref: '#/components/schemas/MagicLinkSendRequest'
       responses:
         '200':
-          description: Request accepted — email sent if address is recognized
+          description: |
+            Accepted. The link goes to any address, a new one included, since opening it
+            creates the account; a locked address gets none. The answer is the same either way.
           headers:
             X-AuthStack:
               $ref: '#/components/headers/X-AuthStack'
