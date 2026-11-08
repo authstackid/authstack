@@ -1,0 +1,59 @@
+# Developing AuthStack
+
+For people working on AuthStack itself. Using it in an app is in [README.md](README.md).
+
+## Repositories
+
+| Repo | Visibility | Purpose |
+|------|------------|---------|
+| `authstackid/authstack` | Private | This repo — the OpenAPI spec in `spec/` (the endpoint contract between `authstack-ui` and any backend), design docs, local dev environment |
+| `authstackid/authstack-ui` | Public | npm package source |
+| `authstackid/authstack-dotnet` | Public | NuGet package source |
+| `authstackid/authstack-demo` | Public | Reference app — clone, configure, get working auth |
+
+## Repository structure
+
+```
+authstack/                      ← this repo
+├── run.mjs                     ← development commands; `node run.mjs` lists them
+├── spec/                       ← the endpoint contract: openapi.yaml, the npm package @authstackid/authstack-spec
+└── repos/                      ← gitignored — the other AuthStack repos, each cloned under its GitHub name
+    ├── authstack-ui/           ← authstackid/authstack-ui
+    ├── authstack-dotnet/       ← authstackid/authstack-dotnet
+    ├── authstack-cli/          ← authstackid/authstack-cli
+    ├── authstack-demo/         ← authstackid/authstack-demo, references the SDKs via local paths
+    └── authstack-pages/        ← the authstack.id site (not a repo yet)
+```
+
+`repos/` is gitignored. The demo references the SDKs next to it via local paths — no publish step needed during development. When the SDKs stabilize, any app can consume the published packages instead.
+
+## Local development setup
+
+### 1. Clone the repos into `repos/`
+
+```bash
+git clone https://github.com/authstackid/authstack-ui repos/authstack-ui
+git clone https://github.com/authstackid/authstack-dotnet repos/authstack-dotnet
+git clone https://github.com/authstackid/authstack-cli repos/authstack-cli
+git clone https://github.com/authstackid/authstack-demo repos/authstack-demo
+```
+
+### 2. Configure the demo
+
+Follow `repos/authstack-demo/README.md`: create an OAuth app with a provider and put its credentials in the demo's settings.
+
+### 3. Run the demo
+
+```bash
+node run.mjs ui install
+node run.mjs ui build
+node run.mjs demo dev
+```
+
+The demo serves `authstack-ui`'s UMD build from `repos/authstack-ui/dist/umd`, so build the UI first.
+
+## Endpoint contract
+
+The contract between `authstack-ui` and any backend lives in [`spec/`](spec) as an OpenAPI spec (`openapi.yaml`), packaged for npm as `@authstackid/authstack-spec`. Any backend that satisfies it is fully compatible with `authstack-ui`.
+
+Consuming apps never interact with the spec directly — they install the published SDKs, which follow it.
