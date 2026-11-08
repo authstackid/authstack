@@ -95,8 +95,7 @@ The settings go in `appsettings.json`, under `AuthStack`:
 `JwtSecret` is a long random secret of your own, at least 32 characters, such as `openssl rand -base64 32`.
 `BackendUrl` is this app's origin: the callback address you register with each provider is
 `{BackendUrl}/authstack/oauth/callback`. `FrontendUrl` is where the web components run, and it is also the CORS
-allowed origin, so it must match the browser's origin exactly: scheme, host and port. The
-[backend docs](https://authstack.id/docs/backend/setup/) cover the rest.
+allowed origin, so it must match the browser's origin exactly: scheme, host and port.
 
 Register the stores, the hooks and the routes:
 
@@ -108,8 +107,6 @@ builder.Services
 
 app.MapOAuthRoutes("authstack");   // mounts /authstack/*
 ```
-
-The [storage docs](https://authstack.id/docs/backend/storage/) have each store's setup and schema.
 
 `IAuthStackHooks` has one method for each event above. This one is where your app creates its own record for a new
 user:
@@ -161,8 +158,7 @@ configure({
 void authManager.refreshTokens().catch(() => {});
 ```
 
-Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender;
-see the [providers docs](https://authstack.id/docs/providers/).
+Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender.
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
 isn't restored on page load.
@@ -214,9 +210,6 @@ In the person's account settings, once they have signed in:
 | `<authstack-passkey-register>` | Adds a passkey to the signed-in account |
 | `<authstack-device-manager>` | Lists their passkeys, with rename and remove. Removing one signs out every device it signed in |
 
-The [frontend docs](https://authstack.id/docs/frontend/components/) cover the elements, the failure codes and the CSS
-classes.
-
 ## Admin area
 
 An opt-in page for your staff, embedded in the ASP.NET Core package and served by the same
@@ -239,7 +232,6 @@ builder.Services
 
 `AllowAccess` is the only gate, run on every call the page makes: never "any signed-in user", since it lists every
 user. Without it, nothing is mapped. `<authstack-admin-open>` is a button that opens the page from your own admin.
-The [admin docs](https://authstack.id/docs/backend/admin/) have the rest.
 
 ## Docs
 
