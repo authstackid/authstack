@@ -192,7 +192,8 @@ paths:
         the backend made.
 
         Once `redirect_uri` has been checked, a provider that can't be reached to start the
-        sign-in (see /oauth/login) redirects there with `?error=provider_error`.
+        sign-in (see /oauth/login) redirects there with `?error=provider_error` and `provider`,
+        as /oauth/login does.
       parameters:
         - name: provider
           in: query
@@ -1235,7 +1236,8 @@ components:
             `provider_error` — the code exchange failed: the token endpoint, the id_token
             validation, or the provider's own API. Also a provider that came back with an error
             other than `access_denied`, or with no code, and a provider that couldn't be reached
-            to start the sign-in at `/oauth/login`. Technical, and worth retrying.
+            to start the sign-in at `/oauth/login` or `/oauth/ext-connect`. Technical, and worth
+            retrying.
 
             `provider_denied` — the provider came back with `access_denied`: the person cancelled
             there, or the provider refused. Offer the providers again.
