@@ -61,10 +61,12 @@ paths:
   /providers:
     get:
       operationId: getProviders
-      summary: List configured providers
+      summary: List the providers a sign-in can use
       description: |
-        Returns the list of configured authentication providers and their types.
-        Used by the authstack CLI and optionally by authstack-ui in dev mode to
+        Returns the authentication providers the backend can sign a person in with, and their
+        types: the ones `/oauth/login` accepts, plus `magic-link` and `passkey` when those are
+        set up. A provider that is configured but that the backend could not set up is not
+        listed. Used by the authstack CLI and optionally by authstack-ui in dev mode to
         verify provider configuration. Public — no authentication required.
       responses:
         '200':
@@ -903,7 +905,8 @@ paths:
         '400':
           description: |
             `token_invalid` — the state is missing, unknown or expired, or the request has no
-            registration cookie that belongs to it; `validation_error` — no name
+            registration cookie that belongs to it; `validation_error` — no name, or one longer
+            than 256 characters. A refused request leaves the registration open
           content:
             application/json:
               schema:
@@ -1158,6 +1161,7 @@ components:
         name:
           type: string
           description: Display name chosen by the user (pre-filled from provider, editable)
+          maxLength: 256
 
     AccessTokenDelivery:
       description: |
