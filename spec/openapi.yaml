@@ -121,6 +121,10 @@ paths:
         the registration is kept under a key only this browser can derive from the nonce and
         the cookie. The nonce travels in a URL fragment, which can leak, and this keeps a copy
         of it from finishing the registration or learning the address from another browser.
+        The cookie is one per browser: a second sign-in of a new person in the same browser
+        before the first is confirmed replaces it, and the first registration can then no
+        longer be confirmed there (`token_invalid` at /register). A backend may name the
+        cookie per registration to avoid that.
 
         **Every failure here is a redirect, never a body.** This endpoint is reached by
         a top-level browser navigation from the provider, so a JSON response renders as
@@ -294,7 +298,8 @@ paths:
         Receives and validates the SAML assertion posted by the IdP and resolves the user,
         then redirects to the frontend callback route with a `nonce` in the fragment to redeem at /exchange,
         as /oauth/callback does. For an address with no account, that /exchange answers
-        `registration_required`. The IdP posts the browser here, so every failure redirects to
+        `registration_required`, and the response sets the registration cookie, as
+        /oauth/callback's does. The IdP posts the browser here, so every failure redirects to
         the same route with `?error=`.
       parameters:
         - name: provider
@@ -1187,9 +1192,11 @@ components:
           type: string
           description: |
             App-specific destination that a sign-in hook chose; the components navigate here
-            automatically when present. The backend sends only a path on the app (one leading `/`)
-            or a URL on the frontend's own origin, and drops any other. A client follows only a path,
-            or a URL on its own origin, whatever the backend sent.
+            automatically when present. The backend sends only a path on the app or an http or
+            https URL, without credentials, on the frontend's own origin, and drops any other.
+            A path has one leading `/` and no backslash or control character: a browser reads
+            `//host`, `/\host` and `/<tab>/host` as a host. A client follows only a path, or a
+            URL on its own origin, whatever the backend sent.
         email:
           type: string
           description: When status is registration_required, on the first answer
@@ -1217,9 +1224,11 @@ components:
           type: string
           description: |
             App-specific destination that a sign-in hook chose; the components navigate here
-            automatically when present. The backend sends only a path on the app (one leading `/`)
-            or a URL on the frontend's own origin, and drops any other. A client follows only a path,
-            or a URL on its own origin, whatever the backend sent.
+            automatically when present. The backend sends only a path on the app or an http or
+            https URL, without credentials, on the frontend's own origin, and drops any other.
+            A path has one leading `/` and no backslash or control character: a browser reads
+            `//host`, `/\host` and `/<tab>/host` as a host. A client follows only a path, or a
+            URL on its own origin, whatever the backend sent.
 
     RefreshResponse:
       type: object
