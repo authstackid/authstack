@@ -11,13 +11,24 @@ info:
     structure (e.g. /authstack).
 
     **The frontend callback route.** The endpoints a browser reaches by navigating rather
-    than by fetch (`/oauth/login`, `/oauth/callback` and `/magic-link/verify`) never answer
-    with a body: a body would render as raw text on the API's origin, with no frontend code
-    there to read it. They end by redirecting to one route of the frontend, carrying
-    `?nonce=` on success or `?error=<code>` on failure (see ErrorResponse). The route is
-    `/auth/callback` on the frontend's origin unless the backend is configured otherwise
-    (`FrontendCallbackPath` in the .NET package). For an app that routes in the hash, the
-    same path goes after `/#`: `/#/auth/callback` by default.
+    than by fetch (`/oauth/login` and `/oauth/callback`) never answer with a body: a body
+    would render as raw text on the API's origin, with no frontend code there to read it.
+    They end by redirecting to one route of the frontend, carrying a `nonce` on success or
+    `?error=<code>` on failure (see ErrorResponse). The route is `/auth/callback` on the
+    frontend's origin unless the backend is configured otherwise (`FrontendCallbackPath` in
+    the .NET package). The nonce is in the URL fragment: `/auth/callback#nonce=<nonce>`. For
+    an app that routes in the hash, the same path goes after `/#` and the nonce follows its
+    `?`: `/#/auth/callback?nonce=<nonce>`. An error code names nothing secret, so it stays
+    in the query string, where a refresh of the page keeps it.
+
+    **No secret in a query string.** A query string is written to the request log of any
+    host that logs requests, and to its proxies and analytics. The one-time values a
+    sign-in hands over therefore travel in a URL fragment, which a browser never sends to a
+    server, or in a request body: the nonce, the magic link's token (`/magic-link/verify`)
+    and an extension's verifier (`/exchange`). `/oauth/callback` is the one endpoint with
+    values in its query string, since the provider builds that URL: its `state` is a signed
+    token that the first request to carry it spends, and its `code` is bound to a verifier
+    only the backend holds.
 
     **Sessions are cookies.** A sign-in sets the session in an HttpOnly cookie, which only
     the backend reads: `/refresh` rotates it and `/logout` ends it, and neither takes a
@@ -101,15 +112,15 @@ paths:
       description: |
         Receives the authorization code from the provider and exchanges it for the
         person's verified identity. A returning user is signed in. The browser then goes to
-        the frontend callback route with a short-lived `?nonce=`, which the frontend redeems
-        at /exchange. For an address with no account, that nonce's /exchange answers
+        the frontend callback route with a short-lived `nonce` in the URL fragment, which
+        the frontend redeems at /exchange. For an address with no account, that nonce's /exchange answers
         `registration_required`, and the frontend shows registration.
 
         **Every failure here is a redirect, never a body.** This endpoint is reached by
         a top-level browser navigation from the provider, so a JSON response renders as
         raw text on the API origin with no frontend code in a position to catch it. On
         any failure the browser is redirected to the same frontend callback route,
-        carrying `?error=<code>` in place of `?nonce=`, and no user or session is
+        carrying `?error=<code>` in place of the nonce, and no user or session is
         created. `provider` is added when naming one helps the frontend decide what to
         offer next; it is omitted when the id came from the request rather than from a
         provider the server resolved.
@@ -130,7 +141,8 @@ paths:
 
         **A sign-in started at `/oauth/ext-connect` returns to the extension instead.** The
         redirect goes to the extension's `redirect_uri`: `?nonce=` on success, a fresh
-        one-time value the extension redeems at `/exchange` with its verifier, and on
+        one-time value the extension redeems at `/exchange` with its verifier (that page is
+        the extension's own, so its URL is in no server's log), and on
         failure `?error=` with the same codes, and `provider` where the web flow adds it.
         The one exception is `token_invalid`. The redirect URI travels inside the state
         token, so a state token that can't be read (expired after its 5 minutes, malformed,
@@ -158,8 +170,8 @@ paths:
       responses:
         '302':
           description: |
-            Redirect to the frontend callback route with `?nonce=` or `?error=`, or for a
-            sign-in an extension started, to the extension's redirect URI
+            Redirect to the frontend callback route with the nonce in the fragment or
+            `?error=`, or for a sign-in an extension started, to the extension's redirect URI
 
   /oauth/ext-connect:
     get:
@@ -268,7 +280,7 @@ paths:
         Planned: no backend serves the SAML endpoints yet.
 
         Receives and validates the SAML assertion posted by the IdP and resolves the user,
-        then redirects to the frontend callback route with a `?nonce=` to redeem at /exchange,
+        then redirects to the frontend callback route with a `nonce` in the fragment to redeem at /exchange,
         as /oauth/callback does. For an address with no account, that /exchange answers
         `registration_required`. The IdP posts the browser here, so every failure redirects to
         the same route with `?error=`.
@@ -291,7 +303,7 @@ paths:
                   type: string
       responses:
         '302':
-          description: Redirect to the frontend callback route with `?nonce=` or `?error=`
+          description: Redirect to the frontend callback route with the nonce in the fragment or `?error=`
 
   /saml/{provider}/metadata:
     get:
@@ -326,6 +338,12 @@ paths:
         Generates a single-use magic link token and sends it to the provided email address.
         Always returns the same response regardless of whether the email exists in the
         user store (email enumeration defense).
+
+        The link in the email opens the frontend callback route with the token in the URL
+        fragment, `/auth/callback#token=<token>` (`/#/auth/callback?token=<token>` for an app
+        that routes in the hash), and the page posts the token to /magic-link/verify. The
+        token never goes in a query string, and opening the link with no script, as a mail
+        scanner does, uses nothing up.
 
         Limited per address, by default to 3 links per 10 minutes; the backend's configuration
         can change both numbers. The limit applies to every address alike, so its 429 says
@@ -364,30 +382,62 @@ paths:
           $ref: '#/components/responses/ServerError'
 
   /magic-link/verify:
-    get:
+    post:
       operationId: magicLinkVerify
       summary: Verify a magic link token
       description: |
-        Validates the token. Single-use — invalidated immediately on first use. Expires
-        after 15 minutes by default; the backend's configuration can change it.
+        Validates the token that the page behind the email's link read from its URL
+        fragment (see /magic-link/send). Single-use — invalidated immediately on first use.
+        Expires after 15 minutes by default; the backend's configuration can change it.
 
         The link proves the address, so there is no registration step: an address with no
         account gets one at once, named by the address until the app changes the name. The
-        browser then goes to the frontend callback route with a `?nonce=` to redeem at
-        /exchange.
+        answer is the one /exchange gives for a completed sign-in: the session cookie is
+        set and the access token is returned (see TokenResponse for where it goes). There
+        is no nonce to redeem afterwards.
 
-        Reached from an email by a navigation, so every failure redirects there too, with
-        `?error=`: `link_expired` for a link that is expired, already used or unknown,
-        `token_invalid` without a token, and `user_locked`.
-      parameters:
-        - name: token
-          in: query
-          required: true
-          schema:
-            type: string
+        The token is in the body, not a query string, so no request log holds it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  description: The token from the magic link's URL fragment
       responses:
-        '302':
-          description: Redirect to the frontend callback route with `?nonce=` or `?error=`
+        '200':
+          description: Signed in. `status` is always `ok`.
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExchangeResponse'
+        '400':
+          description: '`validation_error` — no `token`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`user_locked` — the account is locked'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`link_expired` — the link is expired, already used or unknown'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/ServerError'
 
   /passkey/register/code:
     post:
@@ -731,14 +781,18 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
   /exchange:
-    get:
+    post:
       operationId: exchange
       summary: Exchange nonce for tokens
       description: |
-        The SPA calls this endpoint after a redirect-based flow (OAuth, SAML, magic link)
-        to redeem the short-lived nonce issued by the backend. A completed sign-in sets the
-        session cookie and returns the access token (see TokenResponse for where it goes).
-        A sign-in that waits for registration returns `registration_required` instead.
+        The SPA calls this endpoint after a redirect-based flow (OAuth, SAML) to redeem the
+        short-lived nonce issued by the backend, which the frontend callback route carried in
+        its URL fragment. A completed sign-in sets the session cookie and returns the access
+        token (see TokenResponse for where it goes). A sign-in that waits for registration
+        returns `registration_required` instead.
+
+        The nonce and the verifier are in the body, not a query string, so no request log
+        holds them.
 
         A browser extension redeems the nonce `/oauth/callback` sent to its redirect URI
         the same way, adding `verifier`: the PKCE code verifier whose challenge it sent to
@@ -747,21 +801,22 @@ paths:
 
         A nonce hands over tokens once. There is nothing to poll: a nonce exists only once
         its sign-in is complete, or waits for registration.
-      parameters:
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-          description: Short-lived nonce issued by the backend after a successful auth flow
-        - name: verifier
-          in: query
-          required: false
-          schema:
-            type: string
-          description: |
-            The extension flow only: the PKCE code verifier whose S256 challenge the
-            extension sent to /oauth/ext-connect as `state`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state:
+                  type: string
+                  description: Short-lived nonce issued by the backend after a successful auth flow
+                verifier:
+                  type: string
+                  description: |
+                    The extension flow only: the PKCE code verifier whose S256 challenge the
+                    extension sent to /oauth/ext-connect as `state`.
       responses:
         '200':
           description: Exchange result
@@ -1206,8 +1261,7 @@ components:
             Most of these appear in this response body. The endpoints a browser reaches by
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
             (see the frontend callback route in the description at the top): `/oauth/login`
-            (`validation_error`, `provider_unknown`, `provider_error`), `/magic-link/verify`
-            (`link_expired`, `token_invalid`, `user_locked`), and `/oauth/callback`, whose ten
+            (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
             codes are below. For a sign-in an extension started, the callback sends them to the
             extension's redirect URI, all but `token_invalid` (see /oauth/callback), and
             `/oauth/ext-connect` sends its `provider_error` there itself. They are listed together
@@ -1215,7 +1269,7 @@ components:
             somewhere both sides can read.
 
             `link_expired` — the magic link is expired, already used, or unknown. Request a new
-            one.
+            one. /magic-link/verify answers it with a 404.
 
             The callback's codes, and what the frontend should do with each:
 
