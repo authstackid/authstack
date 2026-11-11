@@ -116,6 +116,12 @@ paths:
         the frontend redeems at /exchange. For an address with no account, that nonce's /exchange answers
         `registration_required`, and the frontend shows registration.
 
+        For an address with no account the response also sets the **registration cookie**
+        (HttpOnly, `auth_registration` by default, as long as the pending registration), and
+        the registration is kept under a key only this browser can derive from the nonce and
+        the cookie. The nonce travels in a URL fragment, which can leak, and this keeps a copy
+        of it from finishing the registration or learning the address from another browser.
+
         **Every failure here is a redirect, never a body.** This endpoint is reached by
         a top-level browser navigation from the provider, so a JSON response renders as
         raw text on the API origin with no frontend code in a position to catch it. On
@@ -171,7 +177,13 @@ paths:
         '302':
           description: |
             Redirect to the frontend callback route with the nonce in the fragment or
-            `?error=`, or for a sign-in an extension started, to the extension's redirect URI
+            `?error=`, or for a sign-in an extension started, to the extension's redirect URI.
+            Sets the registration cookie for an address with no account.
+          headers:
+            Set-Cookie:
+              description: The registration cookie, for an address with no account
+              schema:
+                type: string
 
   /oauth/ext-connect:
     get:
@@ -367,7 +379,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: '`invalid_email` — not an email address'
+          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters'
           content:
             application/json:
               schema:
@@ -472,7 +484,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: '`invalid_email` — not an email address'
+          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters'
           content:
             application/json:
               schema:
@@ -801,6 +813,11 @@ paths:
 
         A nonce hands over tokens once. There is nothing to poll: a nonce exists only once
         its sign-in is complete, or waits for registration.
+
+        A nonce that waits for registration is redeemed only by the browser that signed in:
+        the request must carry the registration cookie `/oauth/callback` set, which the
+        frontend does with `credentials: 'include'`. From any other browser the answer is the
+        404 an unknown nonce gets, and the registration stays for its own.
       requestBody:
         required: true
         content:
@@ -836,7 +853,8 @@ paths:
         '404':
           description: |
             `token_invalid`: the nonce is unknown, expired or already redeemed, or it is an
-            extension's and the verifier is missing or wrong. One answer for all, so a
+            extension's and the verifier is missing or wrong, or it waits for registration and
+            the request has no registration cookie of this browser. One answer for all, so a
             caller learns nothing about which.
           content:
             application/json:
@@ -853,6 +871,11 @@ paths:
         Called after the user fills the registration form. Creates the AuthStackUser,
         sets the session cookie and returns the access token. The state token carries the
         pending registration context from the earlier auth flow.
+
+        Only the browser that signed in can confirm: the request must carry the registration
+        cookie `/oauth/callback` set. A state without it, or with another browser's, is
+        refused as an unknown one and is not used up, so the person it belongs to can still
+        confirm. The cookie ends with the state.
 
         If the address gained an account meanwhile, a concurrent sign-up, this signs in to
         that account instead, unless it is locked.
@@ -874,8 +897,8 @@ paths:
                 $ref: '#/components/schemas/TokenResponse'
         '400':
           description: |
-            `token_invalid` — the state is missing, unknown or expired; `validation_error` —
-            no name
+            `token_invalid` — the state is missing, unknown or expired, or the request has no
+            registration cookie that belongs to it; `validation_error` — no name
           content:
             application/json:
               schema:
@@ -1162,7 +1185,11 @@ components:
           description: When status is ok and the access token is in a cookie
         redirectUrl:
           type: string
-          description: App-specific destination; component navigates here automatically when present
+          description: |
+            App-specific destination that a sign-in hook chose; the components navigate here
+            automatically when present. The backend sends only a path on the app (one leading `/`)
+            or a URL on the frontend's own origin, and drops any other. A client follows only a path,
+            or a URL on its own origin, whatever the backend sent.
         email:
           type: string
           description: When status is registration_required, on the first answer
@@ -1188,7 +1215,11 @@ components:
           const: true
         redirectUrl:
           type: string
-          description: App-specific destination; component navigates here automatically when present
+          description: |
+            App-specific destination that a sign-in hook chose; the components navigate here
+            automatically when present. The backend sends only a path on the app (one leading `/`)
+            or a URL on the frontend's own origin, and drops any other. A client follows only a path,
+            or a URL on its own origin, whatever the backend sent.
 
     RefreshResponse:
       type: object
@@ -1244,7 +1275,9 @@ components:
             Machine-readable error code.
 
             `validation_error` — a request parameter is missing or malformed; the message names
-            which. `invalid_email` — the address isn't one. `server_error` — the backend failed;
+            which. `invalid_email` — the address isn't one, or isn't one on its own: a display
+            name around it (`Ada <ada@example.com>`) is refused, and so is more than 254 characters.
+            `server_error` — the backend failed;
             nothing is wrong with the request. `/refresh` answers `sign_in_required`,
             `session_revoked` or `user_locked` (see /refresh).
 
