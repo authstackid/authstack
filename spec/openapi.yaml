@@ -684,6 +684,11 @@ paths:
         `Authorization: Bearer` header, or the access-token cookie in cookie mode). Only the
         fields a person needs to tell them apart: the public key, the signature counter and
         the authenticator model stay on the server.
+
+        `rpId` and `userId` are what a browser needs to be told which passkeys the server still
+        holds (`PublicKeyCredential.signalAllAcceptedCredentials`), so that one that was removed
+        stops being offered. They come with an empty list too: telling the browser the list is
+        empty is how it forgets the last one.
       responses:
         '200':
           description: The passkeys, possibly none
@@ -1075,12 +1080,21 @@ components:
 
     PasskeyDeviceList:
       type: object
-      required: [devices]
+      required: [devices, rpId, userId]
       properties:
         devices:
           type: array
           items:
             $ref: '#/components/schemas/PasskeyDevice'
+        rpId:
+          type: string
+          description: The relying party ID the passkeys are bound to, as the backend is configured with it.
+        userId:
+          type: string
+          description: |
+            The user handle of the user's passkeys, base64url: the exact bytes the backend sends as
+            `user.id` in the options of `/passkey/register/begin`. The same for every passkey of the
+            user, and for a user with none.
 
     PasskeyRenameRequest:
       type: object
