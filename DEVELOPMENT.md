@@ -52,6 +52,11 @@ node run.mjs demo dev
 
 The demo serves `authstack-ui`'s UMD build from `repos/authstack-ui/dist/umd`, so build the UI first.
 
+To see what a license key changes, make one with `node run.mjs license key [community|professional|enterprise]`. It
+prints a key signed with a keypair it keeps in `var/`; `--days <n>`, `--expired` and `--no-date` change its date. Put the
+key in the demo's `appsettings.local.json` as `AuthStack:LicenseKey`. A build trusts only the public keys compiled into
+it, so `node run.mjs demo dev` builds the demo to trust that keypair once it exists, and no published package does.
+
 ## Endpoint contract
 
 The contract between `authstack-ui` and any backend lives in [`spec/`](spec) as an OpenAPI spec (`openapi.yaml`), packaged for npm as `@authstackid/authstack-spec`. Any backend that satisfies it is fully compatible with `authstack-ui`.
