@@ -2,6 +2,7 @@
 
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { printKey, testPublicKey } from './scripts/license-key.mjs';
 import { exec, main, openUrl, run, RunError } from './scripts/run-lib.mjs';
 
 const USAGE = `Usage: node run.mjs <target> <command>
@@ -11,6 +12,8 @@ const USAGE = `Usage: node run.mjs <target> <command>
   cli install|build|hint
   cli check [--api <url>] [--provider <id>] [--no-follow]
   demo build|dev
+  license key [community|professional|enterprise] [--days <n> | --expired | --no-date]
+                      a license key for the demo, signed with a keypair made for it
   all build|test
 
   dynamo start        start the shared infra (_local), then provision the authstack tables
@@ -88,6 +91,14 @@ function pagesCheck()
 
 const demoBuild = () => exec('dotnet', ['build', DEMO]);
 
+// A build trusts only the public keys compiled into it, so once a test keypair exists (`license key`)
+// the demo is built to trust it. A published package never does.
+const demoDev = () =>
+{
+    const trusted = testPublicKey();
+    exec('dotnet', ['run', '--project', DEMO, ...(trusted ? [`-p:AuthStackLicensePublicKeys=${trusted}`] : [])]);
+};
+
 await main(USAGE, {
     dotnet: {
         build: dotnet('build'),
@@ -108,7 +119,10 @@ await main(USAGE, {
     },
     demo: {
         build: demoBuild,
-        dev: () => exec('dotnet', ['run', '--project', DEMO]),
+        dev: demoDev,
+    },
+    license: {
+        key: printKey,
     },
     all: {
         build: () => steps('build', [
