@@ -15,7 +15,7 @@ There is no hosted service: sign-in runs in your backend.
 | GitHub, Google, Microsoft | Chooses the provider and approves it there |
 | Any OpenID Connect provider | The same, for the provider you configure |
 | Magic link | Enters an email address and opens the link sent to it |
-| Passkey | Uses a passkey on their device; signs up with an emailed code |
+| Passkey | Signs in another way first, adds a passkey, then signs in with it on their device |
 
 ## Sign-in events
 
@@ -160,7 +160,9 @@ configure({
 void authManager.refreshTokens().catch(() => {});
 ```
 
-Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender.
+Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender. A
+`passkey` goes beside `magic-link` or an OAuth or OIDC provider, and the backend refuses to start with passkeys alone. With a
+`magic-link` item, the link's email field also offers the device's passkeys in its autofill.
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
 isn't restored on page load.
