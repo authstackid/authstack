@@ -161,7 +161,7 @@ void authManager.refreshTokens().catch(() => {});
 ```
 
 Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender. A
-`passkey` goes beside `magic-link` or an OAuth provider, and the backend refuses to start with passkeys alone. With a
+`passkey` goes beside `magic-link` or an OAuth or OIDC provider, and the backend refuses to start with passkeys alone. With a
 `magic-link` item, the link's email field also offers the device's passkeys in its autofill.
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
