@@ -458,75 +458,23 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
-  /passkey/register/code:
-    post:
-      operationId: passkeyRegisterCode
-      summary: Email a code that proves an address
-      description: |
-        Emails a 6-digit code to the address. Entering it at /passkey/register/begin proves
-        the address, the same proof a magic link gives: the code is single-use, valid for
-        10 minutes, and void after 5 wrong tries. Answers the same whether or not the
-        address has an account.
-
-        Limited per address, by default to 3 codes per hour; the backend's configuration can
-        change both numbers. The limit applies to every address alike, so its 429 says
-        nothing about whether one has an account.
-
-        Present only when the backend can send email. Without it, passkeys can only be
-        added by a signed-in user.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PasskeyCodeRequest'
-      responses:
-        '200':
-          description: Request accepted — the code is sent if the address can receive email
-          headers:
-            X-AuthStack:
-              $ref: '#/components/headers/X-AuthStack'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '400':
-          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '429':
-          description: '`rate_limited` — the address has had its codes for now'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          $ref: '#/components/responses/ServerError'
-
   /passkey/register/begin:
     post:
       operationId: passkeyRegisterBegin
-      summary: Start registering a passkey
+      summary: Start adding a passkey
       description: |
         Returns the options for `navigator.credentials.create()` and a challenge id to send
         back with the result.
 
-        With `email` and `code`: registration for that address — a sign-up, or a new passkey
-        for an existing account, for instance one whose devices are all gone. With neither:
-        a new passkey for the signed-in user, named by the access token (the
-        `Authorization: Bearer` header, or the access-token cookie in cookie mode).
+        For the signed-in user only, named by the access token (the `Authorization: Bearer`
+        header, or the access-token cookie in cookie mode). A person signs in another way
+        first, by magic link or a provider, which proves the address, and adds a passkey
+        then. There is no sign-up by passkey, so a backend that offers passkeys offers
+        another sign-in method beside them.
 
         The options ask for a discoverable credential with user verification required, ES256
         (COSE -7) or RS256 (COSE -257), and attestation `none`. The user's existing passkeys
         are in `excludeCredentials`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PasskeyRegisterBeginRequest'
       responses:
         '200':
           description: Creation options
@@ -537,14 +485,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PasskeyOptionsResponse'
-        '400':
-          description: '`code_invalid` — the code was wrong, expired, used, or void'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: '`sign_in_required` — no code and no signed-in user'
+          description: '`sign_in_required` — no signed-in user'
           content:
             application/json:
               schema:
@@ -562,9 +504,8 @@ paths:
       summary: Verify and store a new passkey
       description: |
         Verifies the authenticator's response (challenge, origin, RP ID, user verification)
-        and stores the public key. A registration that began with an email code creates the
-        account if the address is new, and signs the user in. One that began from a
-        signed-in user only adds the passkey: that user already has a session.
+        and stores the public key on the signed-in user's account. The session stays as it
+        is: the user signed in before adding the passkey.
       requestBody:
         required: true
         content:
@@ -572,15 +513,6 @@ paths:
             schema:
               $ref: '#/components/schemas/PasskeyRegisterCompleteRequest'
       responses:
-        '200':
-          description: Registered by email code — signed in
-          headers:
-            X-AuthStack:
-              $ref: '#/components/headers/X-AuthStack'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
         '204':
           description: Added to the signed-in user's account
         '400':
@@ -597,12 +529,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: '`user_locked`'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: '`registration_conflict` — the address gained another account meanwhile; start again'
           content:
             application/json:
               schema:
@@ -1002,25 +928,6 @@ components:
           type: string
           format: email
 
-    PasskeyCodeRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-          format: email
-
-    PasskeyRegisterBeginRequest:
-      type: object
-      description: Both fields for a registration by email code; neither for the signed-in user.
-      properties:
-        email:
-          type: string
-          format: email
-        code:
-          type: string
-          description: The 6-digit code from the email. Spaces are ignored.
-
     PasskeyOptionsResponse:
       type: object
       required: [challengeId, options]
@@ -1292,7 +1199,6 @@ components:
             - registration_conflict
             - rate_limited
             - user_locked
-            - code_invalid
             - challenge_invalid
             - passkey_invalid
             - passkey_unknown
@@ -1311,14 +1217,12 @@ components:
             `session_revoked` or `user_locked` (see /refresh).
 
             The passkey endpoints answer with bodies, since they are fetch calls rather than
-            navigations. Their codes: `code_invalid` (the email code was wrong, expired, used,
-            or void after 5 wrong tries — one code for all four, so a guess learns nothing),
-            `challenge_invalid` (start the ceremony again), `passkey_invalid` (the response did
-            not verify, including a signature counter that went backwards), `passkey_unknown`
-            (the passkey isn't registered here), `sign_in_required` (adding a passkey without a
-            code, or listing, renaming or removing passkeys, needs a signed-in user),
-            `passkey_not_found` (renaming or removing a passkey that doesn't exist or isn't the
-            user's), `invalid_name`, `registration_conflict`, `rate_limited` and `user_locked`.
+            navigations. Their codes: `challenge_invalid` (start the ceremony again),
+            `passkey_invalid` (the response did not verify, including a signature counter that
+            went backwards), `passkey_unknown` (the passkey isn't registered here),
+            `sign_in_required` (adding, listing, renaming or removing passkeys needs a
+            signed-in user), `passkey_not_found` (renaming or removing a passkey that doesn't
+            exist or isn't the user's), `invalid_name` and `user_locked`.
 
             Most of these appear in this response body. The endpoints a browser reaches by
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
