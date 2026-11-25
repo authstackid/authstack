@@ -187,7 +187,7 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 
 | Attribute | |
 |---|---|
-| `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`, and the passkey sign-in it draws for a `passkey` item does not navigate after signing the person in. Use it when your own code does that |
+| `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`, and the passkey sign-in it draws for a `passkey` item does not navigate after signing the person in, from its button or from the email field's autofill. Use it when your own code does that |
 
 #### The callback and registration routes
 
