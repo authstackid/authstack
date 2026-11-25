@@ -386,11 +386,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters'
+          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters; `validation_error` — no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
         '429':
           description: '`rate_limited` — the address has had its links for now'
           content:
@@ -438,7 +440,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ExchangeResponse'
         '400':
-          description: '`validation_error` — no `token`'
+          description: '`validation_error` — no `token`, or no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
@@ -455,6 +457,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -516,7 +520,7 @@ paths:
         '204':
           description: Added to the signed-in user's account
         '400':
-          description: '`challenge_invalid` — unknown, expired or used; start again'
+          description: '`challenge_invalid` — unknown, expired or used; start again; `validation_error` — no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
@@ -533,6 +537,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
 
   /passkey/login/begin:
     post:
@@ -581,7 +587,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '400':
-          description: '`challenge_invalid` — unknown, expired or used; start again'
+          description: '`challenge_invalid` — unknown, expired or used; start again; `validation_error` — no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
@@ -600,6 +606,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
 
   /passkey/devices:
     get:
@@ -669,7 +677,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PasskeyDevice'
         '400':
-          description: '`invalid_name` — empty, over 64 characters, or with a control character'
+          description: '`invalid_name` — empty, over 64 characters, or with a control character; `validation_error` — no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
@@ -692,6 +700,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
     delete:
       operationId: passkeyRemove
       summary: Remove one of the signed-in user's passkeys
@@ -783,7 +793,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ExchangeResponse'
         '400':
-          description: '`validation_error` — no `state`'
+          description: '`validation_error` — no `state`, or no JSON body, or one it cannot read'
           content:
             application/json:
               schema:
@@ -798,6 +808,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -839,7 +851,8 @@ paths:
             registration cookie that belongs to it; `validation_error` — no name, or one longer
             than 256 characters once trimmed, which leaves the registration open for another try.
             A backend may count UTF-16 code units, so a name with characters outside the Basic
-            Multilingual Plane can be refused a little earlier than `maxLength` says
+            Multilingual Plane can be refused a little earlier than `maxLength` says.
+            `validation_error` also answers no JSON body, or one it cannot read.
           content:
             application/json:
               schema:
@@ -856,6 +869,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
 
   /refresh:
     post:
@@ -1210,7 +1225,12 @@ components:
             Machine-readable error code.
 
             `validation_error` — a request parameter is missing or malformed; the message names
-            which. `invalid_email` — the address isn't one, or isn't one on its own: a display
+            which. A route that takes a JSON body answers it, with a `400`, to a body that is
+            missing, isn't sent as JSON (`application/json` or a `+json` type), or doesn't read as
+            the route's request, and with a `413` to one over the backend's size limit. A body is
+            read as UTF-8 whatever charset its content type names, since RFC 8259 defines none for
+            JSON.
+            `invalid_email` — the address isn't one, or isn't one on its own: a display
             name around it (`Ada <ada@example.com>`) is refused, and so is more than 254 characters.
             `server_error` — the backend failed;
             nothing is wrong with the request. `/refresh` answers `sign_in_required`,
@@ -1295,6 +1315,12 @@ components:
   responses:
     Error:
       description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BodyTooLarge:
+      description: '`validation_error` — the body is over the size limit the backend sets'
       content:
         application/json:
           schema:
