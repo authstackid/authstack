@@ -353,9 +353,10 @@ paths:
         response or the assertion by a certificate the backend trusts for the IdP, the audience
         (the app's SP entity ID), the destination and the bearer confirmation's recipient (this
         site's callback URL), and the times, within a small clock tolerance. Then the request it
-        answers is taken, once, and the CSRF cookie checked. The address comes from the NameID,
-        or from an attribute when the NameID is an opaque id, and must be in one of the
-        provider's configured email domains.
+        answers is taken, once, and the CSRF cookie checked. The address is the NameID when its
+        format is `emailAddress`. Otherwise it is the first attribute that carries one, or the
+        NameID when no attribute does and the NameID is an address, never a persistent or
+        transient one. It must be in one of the provider's configured email domains.
 
         It then ends as /oauth/callback does: a returning user is signed in, and the browser goes
         to the frontend callback route with a `nonce` in the fragment, which the frontend
@@ -375,10 +376,11 @@ paths:
         **Every failure here is a redirect, never a body**, but for a request on none of the
         app's sites, which gets a `400`. They carry `provider` whenever the provider is known.
 
-        - `token_invalid`: no `SAMLResponse`, not base64 XML, a DOCTYPE, not a SAML 2.0
-          response, other than one assertion directly in it, no bearer confirmation, a time
-          that isn't one, a request id outside what the signature covers, or a response and
-          its assertion that answer different requests
+        - `token_invalid`: a form that can't be read, no `SAMLResponse` or one longer than the
+          backend reads, not base64 XML, a DOCTYPE, not a SAML 2.0 response, other than one
+          assertion directly in it, no bearer confirmation, a time that isn't one, a request id
+          outside what the signature covers, or a response and its assertion that answer
+          different requests
         - `provider_unknown`: no SAML provider has this id
         - `provider_denied`: the IdP answered `RequestDenied` or `AuthnFailed`
         - `provider_error`: any other IdP status that isn't Success, an encrypted assertion,
