@@ -370,9 +370,10 @@ paths:
         `/saml/{provider}/login`, a sign-in from the app, which the IdP answers at once since the
         person has a session there. Signed in straight from it, anyone with an account at the
         same IdP could have their own response posted from another person's browser (login
-        CSRF). If the IdP answers that restart without `InResponseTo` again, it ignores the
-        app's requests, and the sign-in fails with `provider_setup_error`, reason `request`,
-        rather than going round again. A RelayState is ignored.
+        CSRF). If the IdP answers three restarts in a row without `InResponseTo`, it ignores
+        the app's requests, and the sign-in fails with `provider_setup_error`, reason
+        `request`, rather than going round again. Fewer than three is a person clicking the
+        tile again or twice, and restarts as before. A RelayState is ignored.
 
         **Every failure here is a redirect, never a body**, but for a request on none of the
         app's sites, which gets a `400`. They carry `provider` whenever the provider is known.
@@ -1047,8 +1048,8 @@ components:
         `clock` — the assertion is outside its validity window, beyond the clock tolerance.
         `name_id` — no address: a transient NameID, no address in the NameID or the
         attributes, or the IdP refused the NameID format asked for (`InvalidNameIDPolicy`).
-        `request` — the IdP answered without `InResponseTo` while the app's request was
-        pending: it ignores the app's requests.
+        `request` — the IdP answered three restarted sign-ins in a row without
+        `InResponseTo`: it ignores the app's requests.
 
     ProviderInfo:
       type: object
