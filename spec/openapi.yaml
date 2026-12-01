@@ -69,9 +69,10 @@ paths:
       description: |
         Returns the authentication providers the backend can sign a person in with, and their
         types: the ones `/oauth/login` accepts, SAML providers among them, plus `magic-link`
-        and `passkey` when those are set up. A provider that is configured but that the backend could not set up is not
-        listed. Used by the authstack CLI and optionally by authstack-ui in dev mode to
-        verify provider configuration. Public — no authentication required.
+        and `passkey` when those are set up. A provider that is configured but that the
+        backend could not set up is not listed. Used by the authstack CLI and optionally by
+        authstack-ui in dev mode to verify provider configuration. Public — no authentication
+        required.
       responses:
         '200':
           description: Providers a sign-in can use
@@ -258,7 +259,9 @@ paths:
           required: true
           schema:
             type: string
-          description: Provider name, as for /oauth/login
+          description: |
+            Provider name, as for /oauth/login, of an OAuth or OIDC provider. A SAML provider's
+            id gets `provider_unknown`: SAML signs in through the browser only.
         - name: state
           in: query
           required: true
@@ -373,8 +376,9 @@ paths:
         app's sites, which gets a `400`. They carry `provider` whenever the provider is known.
 
         - `token_invalid`: no `SAMLResponse`, not base64 XML, a DOCTYPE, not a SAML 2.0
-          response, other than one assertion directly in it, no bearer confirmation, or a
-          request id outside what the signature covers
+          response, other than one assertion directly in it, no bearer confirmation, a time
+          that isn't one, a request id outside what the signature covers, or a response and
+          its assertion that answer different requests
         - `provider_unknown`: no SAML provider has this id
         - `provider_denied`: the IdP answered `RequestDenied` or `AuthnFailed`
         - `provider_error`: any other IdP status that isn't Success, an encrypted assertion,
@@ -1374,8 +1378,9 @@ components:
             (see the frontend callback route in the description at the top): `/oauth/login`
             (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
             codes are below, and the SAML routes (see /saml/{provider}/login and
-            /saml/{provider}/callback), which add `provider_setup_error`. The one exception is a request on none of the app's sites, which both
-            answer with a `400` `validation_error` body, since there is no frontend to send it to.
+            /saml/{provider}/callback), which add `provider_setup_error`. The one exception is a
+            request on none of the app's sites, which each of them answers with a `400`
+            `validation_error` body, since there is no frontend to send it to.
             For a sign-in an extension started, the callback sends them to the extension's
             redirect URI, all but `token_invalid` (see /oauth/callback), and `/oauth/ext-connect`
             sends its `provider_error` there itself. They are listed together
