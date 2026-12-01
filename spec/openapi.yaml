@@ -106,6 +106,16 @@ paths:
           description: |
             Redirect to the provider's authorization URL, or to the frontend callback route
             with `?error=`
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites: an app that signs in on
+            several sites lists them in the backend's configuration, and each request is matched to
+            one by the address the browser used. A body rather than a redirect: there is no
+            frontend to send the browser back to, and no sign-in starts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /oauth/callback:
     get:
@@ -190,6 +200,16 @@ paths:
               description: The registration cookie, for an address with no account
               schema:
                 type: string
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites: an app that signs in on
+            several sites lists them in the backend's configuration, and each request is matched to
+            one by the address the browser used. A body rather than a redirect: there is no
+            frontend to send the browser back to, and the sign-in doesn't go on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /oauth/ext-connect:
     get:
@@ -257,9 +277,9 @@ paths:
             with `?error=`
         '400':
           description: |
-            `validation_error` for a `state` that isn't an S256 challenge or a
-            `redirect_uri` that isn't configured, `provider_unknown` for an unknown
-            provider.
+            `validation_error` for a `state` that isn't an S256 challenge, a `redirect_uri` that
+            isn't configured, or a request on none of the app's sites (see /oauth/login),
+            `provider_unknown` for an unknown provider.
           content:
             application/json:
               schema:
@@ -386,7 +406,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters; `validation_error` — no JSON body, or one it cannot read'
+          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters; `validation_error` — no JSON body, or one it cannot read, or a request on none of the app''s sites (see /oauth/login), which gets no link'
           content:
             application/json:
               schema:
@@ -1248,7 +1268,8 @@ components:
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
             (see the frontend callback route in the description at the top): `/oauth/login`
             (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
-            codes are below. For a sign-in an extension started, the callback sends them to the
+            codes are below. The one exception is a request on none of the app's sites, which both
+            answer with a `400` `validation_error` body, since there is no frontend to send it to. For a sign-in an extension started, the callback sends them to the
             extension's redirect URI, all but `token_invalid` (see /oauth/callback), and
             `/oauth/ext-connect` sends its `provider_error` there itself. They are listed together
             because they are one vocabulary, and because the wording has to be written down
