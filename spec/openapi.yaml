@@ -15,8 +15,8 @@ info:
     request on none of the app's sites, where there is no frontend to send the browser to
     (a `400` `validation_error`). Otherwise a body would render as raw text on the API's
     origin, with no frontend code there to read it, so they end by redirecting to one route
-    of the frontend, carrying a `nonce` on success or
-    `?error=<code>` on failure (see ErrorResponse). The route is `/auth/callback` on the
+    of the frontend, carrying a `nonce` on success or `?error=<code>` on failure (see
+    ErrorResponse). The route is `/auth/callback` on the
     frontend's origin unless the backend is configured otherwise (`FrontendCallbackPath` in
     the .NET package). The nonce is in the URL fragment: `/auth/callback#nonce=<nonce>`. For
     an app that routes in the hash, the same path goes after `/#` and the nonce follows its
@@ -145,7 +145,7 @@ paths:
         app's sites, which has no frontend to go back to and gets a `400`. This endpoint is
         reached by a top-level browser navigation from the provider, so a JSON response renders
         as raw text on the API origin with no frontend code in a position to catch it. On
-        any failure the browser is redirected to the same frontend callback route,
+        every other failure the browser is redirected to the same frontend callback route,
         carrying `?error=<code>` in place of the nonce, and no user or session is
         created. `provider` is added when naming one helps the frontend decide what to
         offer next; it is omitted when the id came from the request rather than from a
@@ -1249,11 +1249,11 @@ components:
             Machine-readable error code.
 
             `validation_error` — a request parameter is missing or malformed, or the request is
-            on none of the app's sites; the message names which. A route that takes a JSON body answers it, with a `400`, to a body that is
-            missing, isn't sent as JSON (`application/json` or a `+json` type), or doesn't read as
-            the route's request, and with a `413` to one over the backend's size limit. A body is
-            read as UTF-8 whatever charset its content type names, since RFC 8259 defines none for
-            JSON.
+            on none of the app's sites; the message names which. A route that takes a JSON body
+            answers it, with a `400`, to a body that is missing, isn't sent as JSON
+            (`application/json` or a `+json` type), or doesn't read as the route's request, and
+            with a `413` to one over the backend's size limit. A body is read as UTF-8 whatever
+            charset its content type names, since RFC 8259 defines none for JSON.
             `invalid_email` — the address isn't one, or isn't one on its own: a display
             name around it (`Ada <ada@example.com>`) is refused, and so is more than 254 characters.
             `server_error` — the backend failed;
@@ -1274,9 +1274,9 @@ components:
             (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
             codes are below. The one exception is a request on none of the app's sites, which both
             answer with a `400` `validation_error` body, since there is no frontend to send it to.
-            For a sign-in an extension started, the callback sends them to the
-            extension's redirect URI, all but `token_invalid` (see /oauth/callback), and
-            `/oauth/ext-connect` sends its `provider_error` there itself. They are listed together
+            For a sign-in an extension started, the callback sends them to the extension's
+            redirect URI, all but `token_invalid` (see /oauth/callback), and `/oauth/ext-connect`
+            sends its `provider_error` there itself. They are listed together
             because they are one vocabulary, and because the wording has to be written down
             somewhere both sides can read.
 
