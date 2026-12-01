@@ -11,10 +11,12 @@ info:
     structure (e.g. /authstack).
 
     **The frontend callback route.** The endpoints a browser reaches by navigating rather
-    than by fetch (`/oauth/login` and `/oauth/callback`) never answer with a body: a body
-    would render as raw text on the API's origin, with no frontend code there to read it.
-    They end by redirecting to one route of the frontend, carrying a `nonce` on success or
-    `?error=<code>` on failure (see ErrorResponse). The route is `/auth/callback` on the
+    than by fetch (`/oauth/login` and `/oauth/callback`) answer with a body only for a
+    request on none of the app's sites, where there is no frontend to send the browser to
+    (a `400` `validation_error`). Otherwise a body would render as raw text on the API's
+    origin, with no frontend code there to read it, so they end by redirecting to one route
+    of the frontend, carrying a `nonce` on success or `?error=<code>` on failure (see
+    ErrorResponse). The route is `/auth/callback` on the
     frontend's origin unless the backend is configured otherwise (`FrontendCallbackPath` in
     the .NET package). The nonce is in the URL fragment: `/auth/callback#nonce=<nonce>`. For
     an app that routes in the hash, the same path goes after `/#` and the nonce follows its
@@ -93,7 +95,8 @@ paths:
         `provider_unknown` for one the backend doesn't have, and `provider_error` when the
         provider can't be reached to start the sign-in, such as an OpenID Connect provider
         whose discovery document can't be fetched. That one carries `provider`, the name of the
-        provider the backend resolved.
+        provider the backend resolved. The one request it answers with a body is one on none
+        of the app's sites (`400`), since there is no frontend callback route to send it to.
       parameters:
         - name: provider
           in: query
@@ -106,6 +109,16 @@ paths:
           description: |
             Redirect to the provider's authorization URL, or to the frontend callback route
             with `?error=`
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites: an app that signs in on
+            several sites lists them in the backend's configuration, and each request is matched to
+            one by the address the browser used. A body rather than a redirect: there is no
+            frontend to send the browser back to, and no sign-in starts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /oauth/callback:
     get:
@@ -128,10 +141,11 @@ paths:
         longer be confirmed there (`token_invalid` at /register). A backend may name the
         cookie per registration to avoid that.
 
-        **Every failure here is a redirect, never a body.** This endpoint is reached by
-        a top-level browser navigation from the provider, so a JSON response renders as
-        raw text on the API origin with no frontend code in a position to catch it. On
-        any failure the browser is redirected to the same frontend callback route,
+        **Every failure here is a redirect, never a body**, but for a request on none of the
+        app's sites, which has no frontend to go back to and gets a `400`. This endpoint is
+        reached by a top-level browser navigation from the provider, so a JSON response renders
+        as raw text on the API origin with no frontend code in a position to catch it. On
+        every other failure the browser is redirected to the same frontend callback route,
         carrying `?error=<code>` in place of the nonce, and no user or session is
         created. `provider` is added when naming one helps the frontend decide what to
         offer next; it is omitted when the id came from the request rather than from a
@@ -190,6 +204,16 @@ paths:
               description: The registration cookie, for an address with no account
               schema:
                 type: string
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites: an app that signs in on
+            several sites lists them in the backend's configuration, and each request is matched to
+            one by the address the browser used. A body rather than a redirect: there is no
+            frontend to send the browser back to, and the sign-in doesn't go on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /oauth/ext-connect:
     get:
@@ -257,9 +281,9 @@ paths:
             with `?error=`
         '400':
           description: |
-            `validation_error` for a `state` that isn't an S256 challenge or a
-            `redirect_uri` that isn't configured, `provider_unknown` for an unknown
-            provider.
+            `validation_error` for a `state` that isn't an S256 challenge, a `redirect_uri` that
+            isn't configured, or a request on none of the app's sites (see /oauth/login),
+            `provider_unknown` for an unknown provider.
           content:
             application/json:
               schema:
@@ -386,7 +410,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters; `validation_error` — no JSON body, or one it cannot read'
+          description: '`invalid_email` — not an email address, or not one on its own: a display name around it (`Ada <ada@example.com>`) or more than 254 characters; `validation_error` — no JSON body, or one it cannot read, or a request on none of the app''s sites (see /oauth/login), which gets no link'
           content:
             application/json:
               schema:
@@ -1224,12 +1248,12 @@ components:
           description: |
             Machine-readable error code.
 
-            `validation_error` — a request parameter is missing or malformed; the message names
-            which. A route that takes a JSON body answers it, with a `400`, to a body that is
-            missing, isn't sent as JSON (`application/json` or a `+json` type), or doesn't read as
-            the route's request, and with a `413` to one over the backend's size limit. A body is
-            read as UTF-8 whatever charset its content type names, since RFC 8259 defines none for
-            JSON.
+            `validation_error` — a request parameter is missing or malformed, or the request is
+            on none of the app's sites; the message names which. A route that takes a JSON body
+            answers it, with a `400`, to a body that is missing, isn't sent as JSON
+            (`application/json` or a `+json` type), or doesn't read as the route's request, and
+            with a `413` to one over the backend's size limit. A body is read as UTF-8 whatever
+            charset its content type names, since RFC 8259 defines none for JSON.
             `invalid_email` — the address isn't one, or isn't one on its own: a display
             name around it (`Ada <ada@example.com>`) is refused, and so is more than 254 characters.
             `server_error` — the backend failed;
@@ -1248,9 +1272,11 @@ components:
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
             (see the frontend callback route in the description at the top): `/oauth/login`
             (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
-            codes are below. For a sign-in an extension started, the callback sends them to the
-            extension's redirect URI, all but `token_invalid` (see /oauth/callback), and
-            `/oauth/ext-connect` sends its `provider_error` there itself. They are listed together
+            codes are below. The one exception is a request on none of the app's sites, which both
+            answer with a `400` `validation_error` body, since there is no frontend to send it to.
+            For a sign-in an extension started, the callback sends them to the extension's
+            redirect URI, all but `token_invalid` (see /oauth/callback), and `/oauth/ext-connect`
+            sends its `provider_error` there itself. They are listed together
             because they are one vocabulary, and because the wording has to be written down
             somewhere both sides can read.
 
