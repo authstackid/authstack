@@ -353,10 +353,11 @@ paths:
         response or the assertion by a certificate the backend trusts for the IdP, the audience
         (the app's SP entity ID), the destination and the bearer confirmation's recipient (this
         site's callback URL), and the times, within a small clock tolerance. Then the request it
-        answers is taken, once, and the CSRF cookie checked. The address is the NameID when its
-        format is `emailAddress`. Otherwise it is the first attribute that carries one, or the
-        NameID when no attribute does and the NameID is an address, never a persistent or
-        transient one. It must be in one of the provider's configured email domains.
+        answers is taken, once, and the CSRF cookie checked. A transient NameID is refused
+        (`provider_setup_error`, reason `name_id`). The address is the NameID when its format is
+        `emailAddress`. Otherwise it is the first attribute that carries one, or for a NameID
+        that isn't persistent, the NameID itself when it is an address. It must be in one of the
+        provider's configured email domains.
 
         It then ends as /oauth/callback does: a returning user is signed in, and the browser goes
         to the frontend callback route with a `nonce` in the fragment, which the frontend
