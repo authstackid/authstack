@@ -370,7 +370,8 @@ paths:
         `/saml/{provider}/login`, a sign-in from the app, which the IdP answers at once since the
         person has a session there. Signed in straight from it, anyone with an account at the
         same IdP could have their own response posted from another person's browser (login
-        CSRF). If the IdP answers three restarts in a row without `InResponseTo`, it ignores
+        CSRF). A **restart cookie** counts the restarts in a row, and lasts 2 minutes from the
+        latest. If the IdP answers three restarts in a row without `InResponseTo`, it ignores
         the app's requests, and the sign-in fails with `provider_setup_error`, reason
         `request`, rather than going round again. Fewer than three is a person clicking the
         tile again or twice, and restarts as before. A RelayState is ignored.
@@ -419,10 +420,12 @@ paths:
           description: |
             Redirect to the frontend callback route with the nonce in the fragment or `?error=`,
             or to `/saml/{provider}/login` for a response nobody asked for. Deletes the request's
-            CSRF cookie, and sets the registration cookie for an address with no account.
+            CSRF cookie, and sets the registration cookie for an address with no account. Sets
+            the restart cookie for a restart, and deletes it otherwise.
           headers:
             Set-Cookie:
-              description: The registration cookie, for an address with no account
+              description: |
+                The registration cookie, for an address with no account, and the restart cookie
               schema:
                 type: string
         '400':
