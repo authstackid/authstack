@@ -1416,17 +1416,17 @@ components:
             retrying.
 
             `provider_denied` — the provider came back with `access_denied`: the person cancelled
-            there, or the provider refused. Offer the providers again.
+            there, or the provider refused. The screen says so, and links back to sign in.
 
             `email_unverified` — the identity provider could not prove the address belongs to
             the person signing in. Terminal for that provider: retrying with it fails the same
-            way, so offer the others. Display exactly:
+            way, so the screen links back to sign in, where the others are. Display exactly:
             "Seems we are not able to verify your email. Try a different provider or email
             identity." It deliberately names no claim, tenant or API check.
 
             `email_unverified_action_required` — same refusal, but the provider named something
             the person can change on their own account, so this screen offers a retry with the
-            same provider as well as the alternatives. The only provider that produces it today
+            same provider as well as the way back. The only provider that produces it today
             is GitHub, for an account with no verified primary address or only a noreply alias.
 
             `user_locked` — an admin has locked the account. Refused at every sign-in.
