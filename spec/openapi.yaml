@@ -18,12 +18,14 @@ info:
     there to read it, so they end by redirecting to one route of the frontend, carrying a
     `nonce` on success or `?error=<code>` on failure (see ErrorResponse). A failure may add
     `provider`, the provider the backend resolved, and `provider_setup_error` adds `reason`,
-    the check that failed (see ProviderSetupReason). The route is `/auth/callback` on the
-    frontend's origin unless the backend is configured otherwise (`FrontendCallbackPath` in
-    the .NET package). The nonce is in the URL fragment: `/auth/callback#nonce=<nonce>`. For
-    an app that routes in the hash, the same path goes after `/#` and the nonce follows its
-    `?`: `/#/auth/callback?nonce=<nonce>`. An error code names nothing secret, so it stays
-    in the query string, where a refresh of the page keeps it.
+    the check that failed (see ProviderSetupReason), and may add `ref`, the reference of the
+    SAML attempt in a record the backend keeps, which the app's admin finds the attempt by.
+    The route is `/auth/callback` on the frontend's origin unless the backend is configured
+    otherwise (`FrontendCallbackPath` in the .NET package). The nonce is in the URL
+    fragment: `/auth/callback#nonce=<nonce>`. For an app that routes in the hash, the same
+    path goes after `/#` and the nonce follows its `?`: `/#/auth/callback?nonce=<nonce>`. An
+    error code names nothing secret, so it stays in the query string, where a refresh of the
+    page keeps it.
 
     **No secret in a query string.** A query string is written to the request log of any
     host that logs requests, and to its proxies and analytics. The one-time values a
@@ -389,7 +391,8 @@ paths:
         - `provider_error`: any other IdP status that isn't Success, an encrypted assertion,
           or IdP metadata that can't be fetched
         - `provider_setup_error`, with `reason` (see ProviderSetupReason): the IdP's setup and
-          the app's disagree
+          the app's disagree. A backend that keeps a record of attempts may add `ref`, the
+          attempt's reference: 8 letters, digits, `-` or `_`
         - `state_replayed`: the request it answers is unknown, expired, answered already, or
           another provider's
         - `csrf_missing` / `csrf_invalid`: the CSRF cookie of the request is absent or doesn't
@@ -1439,7 +1442,9 @@ components:
             side. The redirect adds `reason`, the check that failed (see ProviderSetupReason).
             The person who sees it is usually the IT admin trying the setup, who can't read the
             app's log, so the screen names the check. The values the app expects are public in
-            its SP metadata, and nothing from the assertion is in the URL.
+            its SP metadata, and nothing from the assertion is in the URL. A backend that keeps
+            a record of SAML attempts may add `ref`, the attempt's reference, which the screen
+            shows for the IT admin to quote to the app's admin.
         message:
           type: string
           description: Human-readable error description
