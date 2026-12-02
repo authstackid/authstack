@@ -71,10 +71,10 @@ paths:
       description: |
         Returns the authentication providers the backend can sign a person in with, and their
         types: the ones `/oauth/login` accepts, SAML providers among them, plus `magic-link`
-        and `passkey` when those are set up. A provider that is configured but that the
-        backend could not set up is not listed, and neither is a SAML provider that is turned
-        off. With any SAML provider listed, `sso` is too: sign-in by address, where
-        `/saml/discover` finds the provider by the address's domain. Used by the authstack CLI and optionally by
+        and `passkey` when those are set up. A provider that is configured but that the backend
+        could not set up is not listed, and neither is a SAML provider that is turned off. With
+        any SAML provider listed, `sso` is too: sign-in by address, where `/saml/discover`
+        finds the provider by the address's domain. Used by the authstack CLI and optionally by
         authstack-ui in dev mode to verify provider configuration. Public — no authentication
         required.
       responses:
@@ -364,8 +364,7 @@ paths:
         Reached by a navigation, so a request it can't serve redirects to the frontend callback
         route with `?error=`: `provider_unknown` for a provider the backend doesn't have or has
         turned off, and `provider_error`, with `provider`, when the IdP's metadata can't be
-        fetched. A request
-        on none of the app's sites gets a `400` body (see /oauth/login).
+        fetched. A request on none of the app's sites gets a `400` body (see /oauth/login).
       parameters:
         - name: provider
           in: path
