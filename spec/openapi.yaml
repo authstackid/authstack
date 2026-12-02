@@ -72,7 +72,9 @@ paths:
         Returns the authentication providers the backend can sign a person in with, and their
         types: the ones `/oauth/login` accepts, SAML providers among them, plus `magic-link`
         and `passkey` when those are set up. A provider that is configured but that the
-        backend could not set up is not listed. Used by the authstack CLI and optionally by
+        backend could not set up is not listed, and neither is a SAML provider that is turned
+        off. With any SAML provider listed, `sso` is too: sign-in by address, where
+        `/saml/discover` finds the provider by the address's domain. Used by the authstack CLI and optionally by
         authstack-ui in dev mode to verify provider configuration. Public — no authentication
         required.
       responses:
@@ -300,6 +302,49 @@ paths:
         '404':
           description: The backend doesn't have the extension flow enabled
 
+  /saml/discover:
+    post:
+      operationId: samlDiscover
+      summary: Find the SAML provider of an address's domain
+      description: |
+        Sign-in by address, for an app with many SAML providers, one per customer: the person
+        types their address, and the provider that lists its domain is the one to sign in
+        with. The frontend then opens that provider's `/saml/{provider}/login`. A domain belongs
+        to one provider. A provider that is turned off isn't found.
+
+        A POST, so the address is in no request log. The answer says only whether a domain has
+        single sign-on, which is a fact about a company, not about a person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SamlDiscoverRequest'
+      responses:
+        '200':
+          description: The provider whose domain the address is in
+          headers:
+            X-AuthStack:
+              $ref: '#/components/headers/X-AuthStack'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SamlDiscoverResponse'
+        '400':
+          description: '`invalid_email` — not an email address, or not one on its own (see /magic-link/send); `validation_error` — no JSON body, or one it cannot read'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`sso_not_found` — no SAML provider that is on has the address''s domain'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+
   /saml/{provider}/login:
     get:
       operationId: samlLogin
@@ -317,8 +362,9 @@ paths:
         post, which carries no Lax cookie.
 
         Reached by a navigation, so a request it can't serve redirects to the frontend callback
-        route with `?error=`: `provider_unknown` for a provider the backend doesn't have, and
-        `provider_error`, with `provider`, when the IdP's metadata can't be fetched. A request
+        route with `?error=`: `provider_unknown` for a provider the backend doesn't have or has
+        turned off, and `provider_error`, with `provider`, when the IdP's metadata can't be
+        fetched. A request
         on none of the app's sites gets a `400` body (see /oauth/login).
       parameters:
         - name: provider
@@ -386,7 +432,7 @@ paths:
           assertion directly in it, no bearer confirmation, a time that isn't one, a request id
           outside what the signature covers, or a response and its assertion that answer
           different requests
-        - `provider_unknown`: no SAML provider has this id
+        - `provider_unknown`: no SAML provider has this id, or it is turned off
         - `provider_denied`: the IdP answered `RequestDenied` or `AuthnFailed`
         - `provider_error`: any other IdP status that isn't Success, an encrypted assertion,
           or IdP metadata that can't be fetched
@@ -448,8 +494,9 @@ paths:
         entity IDs and URLs by hand: the app's SP entity ID, one assertion consumer service
         per site of the app (HTTP-POST, indexed, the first the default), the NameID format,
         whether AuthnRequests are signed and the certificate they are signed with, and that
-        assertions are to be signed. Nothing in it is secret. A provider the backend doesn't
-        have gets a `404` `provider_unknown`.
+        assertions are to be signed. Nothing in it is secret. It is served for a provider that
+        is turned off too, whose IdP's admin may import it before the provider is turned on. A
+        provider the backend doesn't have gets a `404` `provider_unknown`.
       parameters:
         - name: provider
           in: path
@@ -1066,12 +1113,14 @@ components:
           description: Provider identifier (e.g. google, github, magic-link, passkey)
         type:
           type: string
-          enum: [oauth, oidc, saml, magic-link, passkey]
+          enum: [oauth, oidc, saml, sso, magic-link, passkey]
           description: |
             Provider protocol type, in lower case whatever case the backend's configuration
             writes it in. `oauth` is an OAuth 2.0 provider that isn't OIDC, such as GitHub.
             `saml` is a SAML 2.0 identity provider, started through `/oauth/login` or
-            `/saml/{provider}/login` alike.
+            `/saml/{provider}/login` alike. `sso` is sign-in by address, listed as
+            `{ "id": "sso", "type": "sso" }` once any SAML provider is: `/saml/discover` finds
+            the provider of the address's domain.
 
     MagicLinkSendRequest:
       type: object
@@ -1080,6 +1129,25 @@ components:
         email:
           type: string
           format: email
+
+    SamlDiscoverRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          description: The address the person typed
+
+    SamlDiscoverResponse:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          description: |
+            The id of the SAML provider whose domain the address is in, for
+            `/saml/{provider}/login`
 
     PasskeyOptionsResponse:
       type: object
@@ -1348,6 +1416,7 @@ components:
             - provider_error
             - provider_denied
             - provider_setup_error
+            - sso_not_found
             - link_expired
             - session_revoked
             - registration_conflict
@@ -1399,6 +1468,9 @@ components:
 
             `link_expired` — the magic link is expired, already used, or unknown. Request a new
             one. /magic-link/verify answers it with a 404.
+
+            `sso_not_found` — no SAML provider that is on has the address's domain, so there is
+            no single sign-on for it. /saml/discover answers it with a 404.
 
             The callback's codes, and what the frontend should do with each:
 
