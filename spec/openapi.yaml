@@ -11,12 +11,14 @@ info:
     structure (e.g. /authstack).
 
     **The frontend callback route.** The endpoints a browser reaches by navigating rather
-    than by fetch (`/oauth/login` and `/oauth/callback`) answer with a body only for a
-    request on none of the app's sites, where there is no frontend to send the browser to
-    (a `400` `validation_error`). Otherwise a body would render as raw text on the API's
-    origin, with no frontend code there to read it, so they end by redirecting to one route
-    of the frontend, carrying a `nonce` on success or `?error=<code>` on failure (see
-    ErrorResponse). The route is `/auth/callback` on the
+    than by fetch (`/oauth/login`, `/oauth/callback`, `/saml/{provider}/login` and
+    `/saml/{provider}/callback`) answer with a body only for a request on none of the app's
+    sites, where there is no frontend to send the browser to (a `400` `validation_error`).
+    Otherwise a body would render as raw text on the API's origin, with no frontend code
+    there to read it, so they end by redirecting to one route of the frontend, carrying a
+    `nonce` on success or `?error=<code>` on failure (see ErrorResponse). A failure may add
+    `provider`, the provider the backend resolved, and `provider_setup_error` adds `reason`,
+    the check that failed (see ProviderSetupReason). The route is `/auth/callback` on the
     frontend's origin unless the backend is configured otherwise (`FrontendCallbackPath` in
     the .NET package). The nonce is in the URL fragment: `/auth/callback#nonce=<nonce>`. For
     an app that routes in the hash, the same path goes after `/#` and the nonce follows its
@@ -66,10 +68,11 @@ paths:
       summary: List the providers a sign-in can use
       description: |
         Returns the authentication providers the backend can sign a person in with, and their
-        types: the ones `/oauth/login` accepts, plus `magic-link` and `passkey` when those are
-        set up. A provider that is configured but that the backend could not set up is not
-        listed. Used by the authstack CLI and optionally by authstack-ui in dev mode to
-        verify provider configuration. Public — no authentication required.
+        types: the ones `/oauth/login` accepts, SAML providers among them, plus `magic-link`
+        and `passkey` when those are set up. A provider that is configured but that the
+        backend could not set up is not listed. Used by the authstack CLI and optionally by
+        authstack-ui in dev mode to verify provider configuration. Public — no authentication
+        required.
       responses:
         '200':
           description: Providers a sign-in can use
@@ -88,7 +91,9 @@ paths:
       operationId: oauthLogin
       summary: Initiate OAuth flow
       description: |
-        Redirects the browser to the OAuth provider's authorization URL.
+        Redirects the browser to the OAuth provider's authorization URL. For a SAML provider's
+        id it redirects to that provider's `/saml/{provider}/login` instead, so a sign-in button
+        or a retry built from the provider id alone starts a SAML sign-in the same way.
 
         Reached by a navigation, so a request it can't serve also redirects, to the frontend
         callback route with `?error=`: `validation_error` without a provider,
@@ -103,12 +108,12 @@ paths:
           required: true
           schema:
             type: string
-          description: Provider name (e.g. google, github, microsoft, or a custom OIDC provider name)
+          description: Provider name (e.g. google, github, microsoft, or a custom OIDC or SAML provider name)
       responses:
         '302':
           description: |
-            Redirect to the provider's authorization URL, or to the frontend callback route
-            with `?error=`
+            Redirect to the provider's authorization URL, to a SAML provider's
+            `/saml/{provider}/login`, or to the frontend callback route with `?error=`
         '400':
           description: |
             `validation_error` for a request on none of the app's sites: an app that signs in on
@@ -254,7 +259,9 @@ paths:
           required: true
           schema:
             type: string
-          description: Provider name, as for /oauth/login
+          description: |
+            Provider name, as for /oauth/login, of an OAuth or OIDC provider. A SAML provider's
+            id gets `provider_unknown`: SAML signs in through the browser only.
         - name: state
           in: query
           required: true
@@ -294,39 +301,101 @@ paths:
   /saml/{provider}/login:
     get:
       operationId: samlLogin
-      x-status: planned
-      summary: Initiate SAML SP-initiated flow
+      summary: Start a SAML sign-in
       description: |
-        Planned: no backend serves the SAML endpoints yet.
+        Sends the browser to the IdP's sign-in URL with a SAML AuthnRequest, in the
+        HTTP-Redirect binding. The request names this site's `/saml/{provider}/callback` as
+        where the IdP posts its response, and asks for the NameID format the provider is set
+        up for. It is signed when the provider signs requests. No RelayState is sent.
 
-        Redirects the browser to the IdP's SSO URL with a SAML AuthnRequest. Reached by a
-        navigation, so a provider it doesn't have redirects to the frontend callback route
-        with `?error=provider_unknown`.
+        The response is tied to this browser by the AuthnRequest's id, which comes back as
+        `InResponseTo` inside the signed response, and by a **CSRF cookie** named after that id
+        (HttpOnly, Secure, `SameSite=None`, scoped to the provider's callback path, 10
+        minutes). `SameSite=None` because the IdP returns the browser with a cross-site form
+        post, which carries no Lax cookie.
+
+        Reached by a navigation, so a request it can't serve redirects to the frontend callback
+        route with `?error=`: `provider_unknown` for a provider the backend doesn't have, and
+        `provider_error`, with `provider`, when the IdP's metadata can't be fetched. A request
+        on none of the app's sites gets a `400` body (see /oauth/login).
       parameters:
         - name: provider
           in: path
           required: true
           schema:
             type: string
-          description: SAML provider name (e.g. okta, azure)
+          description: SAML provider id, as the backend's configuration names it (e.g. acme)
       responses:
         '302':
-          description: Redirect to the IdP's SSO URL, or to the frontend callback route with `?error=`
+          description: |
+            Redirect to the IdP's sign-in URL, or to the frontend callback route with `?error=`.
+            Sets the CSRF cookie of the request.
+          headers:
+            Set-Cookie:
+              description: The CSRF cookie of the request
+              schema:
+                type: string
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites (see /oauth/login).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /saml/{provider}/callback:
     post:
       operationId: samlCallback
-      x-status: planned
-      summary: SAML assertion handler
+      summary: Take the IdP's SAML response
       description: |
-        Planned: no backend serves the SAML endpoints yet.
+        The IdP posts the browser here with a form holding `SAMLResponse`. The response is
+        checked: its status, one assertion directly in it, the issuer, a signature over the
+        response or the assertion by a certificate the backend trusts for the IdP, the audience
+        (the app's SP entity ID), the destination and the bearer confirmation's recipient (this
+        site's callback URL), and the times, within a small clock tolerance. Then the request it
+        answers is taken, once, and the CSRF cookie checked. A transient NameID is refused
+        (`provider_setup_error`, reason `name_id`). The address is the NameID when its format is
+        `emailAddress`. Otherwise it is the first attribute that carries one, or for a NameID
+        that isn't persistent, the NameID itself when it is an address. It must be in one of the
+        provider's configured email domains.
 
-        Receives and validates the SAML assertion posted by the IdP and resolves the user,
-        then redirects to the frontend callback route with a `nonce` in the fragment to redeem at /exchange,
-        as /oauth/callback does. For an address with no account, that /exchange answers
-        `registration_required`, and the response sets the registration cookie, as
-        /oauth/callback's does. The IdP posts the browser here, so every failure redirects to
-        the same route with `?error=`.
+        It then ends as /oauth/callback does: a returning user is signed in, and the browser goes
+        to the frontend callback route with a `nonce` in the fragment, which the frontend
+        redeems at /exchange. For an address with no account that /exchange answers
+        `registration_required`, and this response sets the registration cookie, as
+        /oauth/callback's does.
+
+        **A response nobody asked for**, with no `InResponseTo`, such as a tile click in the
+        IdP's dashboard, signs no one in. Once its checks pass, the browser is sent to
+        `/saml/{provider}/login`, a sign-in from the app, which the IdP answers at once since the
+        person has a session there. Signed in straight from it, anyone with an account at the
+        same IdP could have their own response posted from another person's browser (login
+        CSRF). A **restart cookie** counts the restarts in a row, and lasts 2 minutes from the
+        latest. If the IdP answers three restarts in a row without `InResponseTo`, it ignores
+        the app's requests, and the sign-in fails with `provider_setup_error`, reason
+        `request`, rather than going round again. Fewer than three is a person clicking the
+        tile again or twice, and restarts as before. A RelayState is ignored.
+
+        **Every failure here is a redirect, never a body**, but for a request on none of the
+        app's sites, which gets a `400`. They carry `provider` whenever the provider is known.
+
+        - `token_invalid`: a form that can't be read, no `SAMLResponse` or one longer than the
+          backend reads, not base64 XML, a DOCTYPE, not a SAML 2.0 response, other than one
+          assertion directly in it, no bearer confirmation, a time that isn't one, a request id
+          outside what the signature covers, or a response and its assertion that answer
+          different requests
+        - `provider_unknown`: no SAML provider has this id
+        - `provider_denied`: the IdP answered `RequestDenied` or `AuthnFailed`
+        - `provider_error`: any other IdP status that isn't Success, an encrypted assertion,
+          or IdP metadata that can't be fetched
+        - `provider_setup_error`, with `reason` (see ProviderSetupReason): the IdP's setup and
+          the app's disagree
+        - `state_replayed`: the request it answers is unknown, expired, answered already, or
+          another provider's
+        - `csrf_missing` / `csrf_invalid`: the CSRF cookie of the request is absent or doesn't
+          match it
+        - `email_unverified`: the address is outside the provider's email domains
+        - `user_locked`
       parameters:
         - name: provider
           in: path
@@ -342,21 +411,42 @@ paths:
               properties:
                 SAMLResponse:
                   type: string
+                  description: The IdP's response, base64
                 RelayState:
                   type: string
+                  description: Ignored
       responses:
         '302':
-          description: Redirect to the frontend callback route with the nonce in the fragment or `?error=`
+          description: |
+            Redirect to the frontend callback route with the nonce in the fragment or `?error=`,
+            or to `/saml/{provider}/login` for a response nobody asked for. Deletes the request's
+            CSRF cookie, and sets the registration cookie for an address with no account. Sets
+            the restart cookie for a restart, and deletes it otherwise.
+          headers:
+            Set-Cookie:
+              description: |
+                The registration cookie, for an address with no account, and the restart cookie
+              schema:
+                type: string
+        '400':
+          description: |
+            `validation_error` for a request on none of the app's sites (see /oauth/login).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /saml/{provider}/metadata:
     get:
       operationId: samlMetadata
-      x-status: planned
-      summary: SP metadata for IdP configuration
+      summary: SP metadata for the IdP's setup
       description: |
-        Planned: no backend serves the SAML endpoints yet.
-
-        Returns SAML Service Provider metadata XML so IdPs can auto-configure against AuthStack.
+        The SAML service provider metadata the IdP's admin imports, so neither side types
+        entity IDs and URLs by hand: the app's SP entity ID, one assertion consumer service
+        per site of the app (HTTP-POST, indexed, the first the default), the NameID format,
+        whether AuthnRequests are signed and the certificate they are signed with, and that
+        assertions are to be signed. Nothing in it is secret. A provider the backend doesn't
+        have gets a `404` `provider_unknown`.
       parameters:
         - name: provider
           in: path
@@ -367,7 +457,7 @@ paths:
         '200':
           description: SP metadata XML
           content:
-            application/xml:
+            application/samlmetadata+xml:
               schema:
                 type: string
         '404':
@@ -945,6 +1035,25 @@ components:
 
   schemas:
 
+    ProviderSetupReason:
+      type: string
+      enum: [audience, recipient, issuer, signature, clock, name_id, request]
+      description: |
+        The `reason` a `provider_setup_error` redirect carries: the check of a SAML response
+        that failed.
+
+        `audience` — the assertion's Audience isn't the app's SP entity ID.
+        `recipient` — the response's Destination or the assertion's Recipient isn't this site's
+        callback URL.
+        `issuer` — the response or assertion comes from another IdP than the configured one.
+        `signature` — not signed, signed by a certificate the app doesn't trust, or with an
+        algorithm it refuses, such as SHA-1.
+        `clock` — the assertion is outside its validity window, beyond the clock tolerance.
+        `name_id` — no address: a transient NameID, no address in the NameID or the
+        attributes, or the IdP refused the NameID format asked for (`InvalidNameIDPolicy`).
+        `request` — the IdP answered three restarted sign-ins in a row without
+        `InResponseTo`: it ignores the app's requests.
+
     ProviderInfo:
       type: object
       required: [id, type]
@@ -954,10 +1063,12 @@ components:
           description: Provider identifier (e.g. google, github, magic-link, passkey)
         type:
           type: string
-          enum: [oauth, oidc, magic-link, passkey]
+          enum: [oauth, oidc, saml, magic-link, passkey]
           description: |
             Provider protocol type, in lower case whatever case the backend's configuration
             writes it in. `oauth` is an OAuth 2.0 provider that isn't OIDC, such as GitHub.
+            `saml` is a SAML 2.0 identity provider, started through `/oauth/login` or
+            `/saml/{provider}/login` alike.
 
     MagicLinkSendRequest:
       type: object
@@ -1233,6 +1344,7 @@ components:
             - provider_unknown
             - provider_error
             - provider_denied
+            - provider_setup_error
             - link_expired
             - session_revoked
             - registration_conflict
@@ -1272,8 +1384,10 @@ components:
             navigation carry theirs on a redirect as `?error=<code>` instead of answering a body
             (see the frontend callback route in the description at the top): `/oauth/login`
             (`validation_error`, `provider_unknown`, `provider_error`) and `/oauth/callback`, whose ten
-            codes are below. The one exception is a request on none of the app's sites, which both
-            answer with a `400` `validation_error` body, since there is no frontend to send it to.
+            codes are below, and the SAML routes (see /saml/{provider}/login and
+            /saml/{provider}/callback), which add `provider_setup_error`. The one exception is a
+            request on none of the app's sites, which each of them answers with a `400`
+            `validation_error` body, since there is no frontend to send it to.
             For a sign-in an extension started, the callback sends them to the extension's
             redirect URI, all but `token_invalid` (see /oauth/callback), and `/oauth/ext-connect`
             sends its `provider_error` there itself. They are listed together
@@ -1306,20 +1420,26 @@ components:
             retrying.
 
             `provider_denied` — the provider came back with `access_denied`: the person cancelled
-            there, or the provider refused. Offer the providers again.
+            there, or the provider refused. The screen says so, and links back to sign in.
 
             `email_unverified` — the identity provider could not prove the address belongs to
             the person signing in. Terminal for that provider: retrying with it fails the same
-            way, so offer the others. Display exactly:
+            way, so the screen links back to sign in, where the others are. Display exactly:
             "Seems we are not able to verify your email. Try a different provider or email
             identity." It deliberately names no claim, tenant or API check.
 
             `email_unverified_action_required` — same refusal, but the provider named something
             the person can change on their own account, so this screen offers a retry with the
-            same provider as well as the alternatives. The only provider that produces it today
+            same provider as well as the way back. The only provider that produces it today
             is GitHub, for an account with no verified primary address or only a noreply alias.
 
             `user_locked` — an admin has locked the account. Refused at every sign-in.
+
+            `provider_setup_error` — a SAML provider's setup and the app's disagree, on either
+            side. The redirect adds `reason`, the check that failed (see ProviderSetupReason).
+            The person who sees it is usually the IT admin trying the setup, who can't read the
+            app's log, so the screen names the check. The values the app expects are public in
+            its SP metadata, and nothing from the assertion is in the URL.
         message:
           type: string
           description: Human-readable error description
