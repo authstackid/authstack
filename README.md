@@ -49,7 +49,7 @@ Configure AuthStack in your backend and add its web components to your app UI.
 ```
 Browser                    Your backend                      Provider
 -------                    ------------                      --------
-<authstack-sign-in>    ->  AuthStack  ----------------->     OAuth / OIDC
+<authstack-sign-in>    ->  AuthStack  ----------------->     OAuth / OIDC / SAML
                        <-  AuthStack  <-----------------     callback
 <authstack-callback>   ->  AuthStack
 <authstack-register>   ->  AuthStack
@@ -93,12 +93,16 @@ The settings go in `appsettings.json`, under `AuthStack`:
 }
 ```
 
-`JwtSecret` is a long random secret of your own, at least 32 characters, such as `openssl rand -base64 32`.
-`BackendUrl` is this app's origin: the callback address you register with each provider is
-`{BackendUrl}/authstack/oauth/callback`. `FrontendUrl` is where the web components run, and it is also the CORS
-allowed origin, so it must match the browser's origin exactly: scheme, host and port. When set, both are absolute
-`http` or `https` URLs with no query or fragment, and the app refuses to start with anything else. A trailing slash is
-trimmed; your own CORS policy reads `FrontendUrl` as written, so trim it there too.
+`JwtSecret` is a long random secret of your own, at least 32 characters,
+such as `openssl rand -base64 32`. `BackendUrl` is this app's origin: the
+callback address you register with each OAuth or OIDC provider is
+`{BackendUrl}/authstack/oauth/callback`, and with a SAML identity provider
+`{BackendUrl}/authstack/saml/{id}/callback`. `FrontendUrl` is where the web
+components run, and it is also the CORS allowed origin, so it must match the
+browser's origin exactly: scheme, host and port. When set, both are absolute
+`http` or `https` URLs with no query or fragment, and the app refuses to
+start with anything else. A trailing slash is trimmed; your own CORS policy
+reads `FrontendUrl` as written, so trim it there too.
 
 Register the stores, the hooks and the routes:
 
