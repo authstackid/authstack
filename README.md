@@ -13,7 +13,7 @@ There is no hosted service: sign-in runs in your backend.
 | Method | What the person does |
 |---|---|
 | GitHub, Google, Microsoft | Chooses the provider and approves it there |
-| Any OpenID Connect provider | The same, for the provider you configure |
+| OpenID Connect providers | The same, for the provider you configure |
 | Magic link | Enters an email address and opens the link sent to it |
 | Passkey | Signs in another way first, adds a passkey, then signs in with it on their device |
 
