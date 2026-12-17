@@ -14,6 +14,7 @@ There is no hosted service: sign-in runs in your backend.
 |---|---|
 | GitHub, Google, Microsoft | Chooses the provider and approves it there |
 | OpenID Connect providers | The same, for the provider you configure |
+| SAML single sign-on | Signs in at their company's identity provider, such as Okta or Entra ID |
 | Magic link | Enters an email address and opens the link sent to it |
 | Passkey | Signs in another way first, adds a passkey, then signs in with it on their device |
 
@@ -160,9 +161,11 @@ configure({
 void authManager.refreshTokens().catch(() => {});
 ```
 
-Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender. A
-`passkey` goes beside `magic-link` or an OAuth or OIDC provider, and the backend refuses to start with passkeys alone. With a
-`magic-link` item, the link's email field also offers the device's passkeys in its autofill.
+Each item needs its provider in `Providers`: `passkey` takes a
+`RelyingPartyId`, and `magic-link` an email sender. A `passkey` goes beside
+`magic-link` or an OAuth, OIDC or SAML provider, and the backend refuses to
+start with passkeys alone. With a `magic-link` item, the link's email field
+also offers the device's passkeys in its autofill.
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
 isn't restored on page load.
