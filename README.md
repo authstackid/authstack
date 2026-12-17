@@ -13,7 +13,8 @@ There is no hosted service: sign-in runs in your backend.
 | Method | What the person does |
 |---|---|
 | GitHub, Google, Microsoft | Chooses the provider and approves it there |
-| Any OpenID Connect provider | The same, for the provider you configure |
+| OpenID Connect providers | The same, for the provider you configure |
+| SAML single sign-on | Signs in at their company's identity provider, such as Okta or Entra ID |
 | Magic link | Enters an email address and opens the link sent to it |
 | Passkey | Signs in another way first, adds a passkey, then signs in with it on their device |
 
@@ -48,7 +49,7 @@ Configure AuthStack in your backend and add its web components to your app UI.
 ```
 Browser                    Your backend                      Provider
 -------                    ------------                      --------
-<authstack-sign-in>    ->  AuthStack  ----------------->     OAuth / OIDC
+<authstack-sign-in>    ->  AuthStack  ----------------->     OAuth / OIDC / SAML
                        <-  AuthStack  <-----------------     callback
 <authstack-callback>   ->  AuthStack
 <authstack-register>   ->  AuthStack
@@ -92,12 +93,16 @@ The settings go in `appsettings.json`, under `AuthStack`:
 }
 ```
 
-`JwtSecret` is a long random secret of your own, at least 32 characters, such as `openssl rand -base64 32`.
-`BackendUrl` is this app's origin: the callback address you register with each provider is
-`{BackendUrl}/authstack/oauth/callback`. `FrontendUrl` is where the web components run, and it is also the CORS
-allowed origin, so it must match the browser's origin exactly: scheme, host and port. When set, both are absolute
-`http` or `https` URLs with no query or fragment, and the app refuses to start with anything else. A trailing slash is
-trimmed; your own CORS policy reads `FrontendUrl` as written, so trim it there too.
+`JwtSecret` is a long random secret of your own, at least 32 characters,
+such as `openssl rand -base64 32`. `BackendUrl` is this app's origin: the
+callback address you register with each OAuth or OIDC provider is
+`{BackendUrl}/authstack/oauth/callback`, and with a SAML identity provider
+`{BackendUrl}/authstack/saml/{id}/callback`. `FrontendUrl` is where the web
+components run, and it is also the CORS allowed origin, so it must match the
+browser's origin exactly: scheme, host and port. When set, both are absolute
+`http` or `https` URLs with no query or fragment, and the app refuses to
+start with anything else. A trailing slash is trimmed; your own CORS policy
+reads `FrontendUrl` as written, so trim it there too.
 
 Register the stores, the hooks and the routes:
 
@@ -160,9 +165,11 @@ configure({
 void authManager.refreshTokens().catch(() => {});
 ```
 
-Each item needs its provider in `Providers`: `passkey` takes a `RelyingPartyId`, and `magic-link` an email sender. A
-`passkey` goes beside `magic-link` or an OAuth or OIDC provider, and the backend refuses to start with passkeys alone. With a
-`magic-link` item, the link's email field also offers the device's passkeys in its autofill.
+Each item needs its provider in `Providers`: `passkey` takes a
+`RelyingPartyId`, and `magic-link` an email sender. A `passkey` goes beside
+`magic-link` or an OAuth, OIDC or SAML provider, and the backend refuses to
+start with passkeys alone. With a `magic-link` item, the link's email field
+also offers the device's passkeys in its autofill.
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
 isn't restored on page load.
@@ -233,6 +240,7 @@ builder.Services
 | Users | The newest first, with a search for an exact email address or user id |
 | A user | Their profile, the providers they have signed in with, their active sessions (each with a Revoke button), and what admins did to them; lock or unlock them |
 | Config | The providers this app has set up, with client ids and a fingerprint of each client secret (never the secret), and the session and token settings |
+| SAML | Every SAML provider, with the values to give its identity provider and its recent sign-in attempts; add one there, and edit or turn off those added there |
 
 `AllowAccess` is the only gate, run on every call the page makes: never "any signed-in user", since it lists every
 user. Without it, nothing is mapped. `<authstack-admin-open>` is a button that opens the page from your own admin.
