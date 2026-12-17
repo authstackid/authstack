@@ -240,6 +240,7 @@ builder.Services
 | Users | The newest first, with a search for an exact email address or user id |
 | A user | Their profile, the providers they have signed in with, their active sessions (each with a Revoke button), and what admins did to them; lock or unlock them |
 | Config | The providers this app has set up, with client ids and a fingerprint of each client secret (never the secret), and the session and token settings |
+| SAML | Every SAML provider, with the values to give its identity provider and its recent sign-in attempts; add one there, and edit or turn off those added there |
 
 `AllowAccess` is the only gate, run on every call the page makes: never "any signed-in user", since it lists every
 user. Without it, nothing is mapped. `<authstack-admin-open>` is a button that opens the page from your own admin.
