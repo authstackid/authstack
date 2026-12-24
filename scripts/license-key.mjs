@@ -54,24 +54,26 @@ export function testPublicKey()
 }
 
 /**
- * Signs a license key as the portal would.
+ * Signs a license key as the portal would. A Community key carries the date the clock ends it and the
+ * major version it is issued for; a Professional or Enterprise key carries the end of its paid term and
+ * no major version, and works on every build released by then, whatever the clock says.
  *
  * @param {string} tier `community`, `professional` or `enterprise`.
- * @param {number | null} days Days from now until it stops working, negative for a key that already has;
- *     null for a version-locked key with no date, which only an enterprise key may be.
+ * @param {number} days Days from now until a Community key stops working, or a paid key's term ends;
+ *     negative for a key that already has.
  * @returns {string} The license key.
  */
 export function makeKey(tier, days)
 {
     if (!TIERS.includes(tier)) throw new RunError(`Unknown tier '${tier}'. Use ${TIERS.join(', ')}.`, 1);
-    if (days === null && tier !== 'enterprise') throw new RunError('Only an enterprise key can have no date.', 1);
 
     const { privateKey, publicKey } = keypair();
     const kid = createHash('sha256').update(Buffer.from(publicKey, 'hex')).digest('hex').slice(0, 16);
+    const date = Math.floor(Date.now() / 1000) + Math.round(days * DAY_SECONDS);
 
-    // The portal's order: product, fmt, tier, v, exp, kid, lno, kno.
-    const claims = { product: 'authstack', fmt: 1, tier, v: LICENSE_MAJOR };
-    if (days !== null) claims.exp = Math.floor(Date.now() / 1000) + Math.round(days * DAY_SECONDS);
+    // The portal's order: product, fmt, tier, then v and exp or term, then kid, lno, kno.
+    const claims = { product: 'authstack', fmt: 1, tier };
+    Object.assign(claims, tier === 'community' ? { v: LICENSE_MAJOR, exp: date } : { term: date });
     Object.assign(claims, { kid, lno: 'L-TEST01', kno: 1 });
 
     const payload = Buffer.from(JSON.stringify(claims));
@@ -80,14 +82,13 @@ export function makeKey(tier, days)
 }
 
 /**
- * `node run.mjs license key [tier] [--days <n> | --expired | --no-date]`: prints a key, and how to use it.
+ * `node run.mjs license key [tier] [--days <n> | --expired]`: prints a key, and how to use it.
  *
  * @param {string[]} args After `license key`.
  */
 export function printKey(args)
 {
     const tier = args.find(arg => !arg.startsWith('--')) ?? 'community';
-    const flag = name => args.includes(`--${name}`);
     const daysAt = args.indexOf('--days');
 
     let days = 365;
@@ -96,13 +97,31 @@ export function printKey(args)
         days = Number(args[daysAt + 1]);
         if (!Number.isFinite(days)) throw new RunError('--days takes a number of days, such as --days 30.', 1);
     }
-    if (flag('expired')) days = -1;
-    if (flag('no-date')) days = null;
+    if (args.includes('--expired')) days = -1;
 
     console.log(makeKey(tier, days));
     console.error(`
-That is a ${tier} key${days === null ? ' with no date' : days < 0 ? ', already expired' : `, good for ${days} days`}.
+That is ${describe(tier, days)}.
 Put it in the demo's appsettings.local.json, as "AuthStack": { "LicenseKey": "<the key>" },
 or in the environment as AuthStack__LicenseKey, then start the demo with 'node run.mjs demo dev'.
 That build trusts the keypair in var/, which no published package does.`);
+}
+
+/**
+ * What a key made by `makeKey` does, in a line.
+ *
+ * @param {string} tier The key's tier.
+ * @param {number} days As `makeKey` takes them.
+ * @returns {string} The description.
+ */
+function describe(tier, days)
+{
+    if (tier === 'community')
+        return days < 0 ? 'a community key, already expired' : `a community key, good for ${days} days`;
+
+    // A local build is released the day it is built, so a term that ended before today doesn't cover it.
+    const key = `${tier === 'enterprise' ? 'an' : 'a'} ${tier} key`;
+    return days < 0
+        ? `${key} whose term has ended: a build made today is released after it, and doesn't take it`
+        : `${key} whose term ends in ${days} days: it works on every build released by then, whatever the clock says`;
 }

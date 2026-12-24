@@ -12,7 +12,7 @@ const USAGE = `Usage: node run.mjs <target> <command>
   cli install|build|hint
   cli check [--api <url>] [--provider <id>] [--no-follow]
   demo build|dev
-  license key [community|professional|enterprise] [--days <n> | --expired | --no-date]
+  license key [community|professional|enterprise] [--days <n> | --expired]
                       a license key for the demo, signed with a keypair made for it
   all build|test
 
