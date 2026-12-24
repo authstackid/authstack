@@ -88,8 +88,9 @@ export function makeKey(tier, days)
  */
 export function printKey(args)
 {
-    const tier = args.find(arg => !arg.startsWith('--')) ?? 'community';
     const daysAt = args.indexOf('--days');
+    const daysValueAt = daysAt < 0 ? -1 : daysAt + 1;
+    const tier = args.find((arg, at) => !arg.startsWith('--') && at !== daysValueAt) ?? 'community';
 
     let days = 365;
     if (daysAt >= 0)
@@ -117,7 +118,9 @@ That build trusts the keypair in var/, which no published package does.`);
 function describe(tier, days)
 {
     if (tier === 'community')
+    {
         return days < 0 ? 'a community key, already expired' : `a community key, good for ${days} days`;
+    }
 
     // A local build is released the day it is built, so a term that ended before today doesn't cover it.
     const key = `${tier === 'enterprise' ? 'an' : 'a'} ${tier} key`;
