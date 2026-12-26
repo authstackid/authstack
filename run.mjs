@@ -1,7 +1,7 @@
 // Development commands for AuthStack. Run with no arguments for the list.
 
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { printKey, testPublicKey } from './scripts/license-key.mjs';
 import { exec, main, openUrl, run, RunError } from './scripts/run-lib.mjs';
 
@@ -14,6 +14,8 @@ const USAGE = `Usage: node run.mjs <target> <command>
   demo build|dev
   license key [community|professional|enterprise] [--days <n> | --expired]
                       a license key for the demo, signed with a keypair made for it
+  license sync        copy LICENSE into authstack-dotnet, authstack-ui and authstack-demo
+  license check       fail if one of those copies differs from this one
   all build|test
 
   dynamo start        start the shared infra (_local), then provision the authstack tables
@@ -38,6 +40,7 @@ const DEMO_DOCKER = join(REPOS, 'authstack-demo', 'docker');
 const LOCAL = join(ROOT, '..', '_local');
 const LICENSE = join(ROOT, 'LICENSE');
 const SITE_LICENSE = join(REPOS, 'authstack-pages', 'www', 'content', 'LICENSE.md');
+const REPO_LICENSES = ['authstack-dotnet', 'authstack-ui', 'authstack-demo'].map(repo => join(REPOS, repo, 'LICENSE'));
 
 const dotnet = verb => () => exec('dotnet', [verb, SOLUTION]);
 
@@ -71,6 +74,13 @@ function steps(title, list)
     console.log(`All ${title} steps passed.`);
 }
 
+/** Why `copy` isn't LICENSE byte for byte, or null when it is. */
+function licenseCopyProblem(copy)
+{
+    if (!existsSync(copy)) return `Missing ${copy}`;
+    return readFileSync(LICENSE).equals(readFileSync(copy)) ? null : `${copy} differs from LICENSE`;
+}
+
 // The site shows LICENSE as it is, so the repo-root file stays the source and the site's copy is
 // generated from it. `check` is for CI and for a quick look before committing the site.
 function pagesSync()
@@ -81,12 +91,36 @@ function pagesSync()
 
 function pagesCheck()
 {
-    if (!existsSync(SITE_LICENSE)) throw new RunError(`Missing ${SITE_LICENSE} (run 'node run.mjs pages sync')`, 1);
-    if (!readFileSync(LICENSE).equals(readFileSync(SITE_LICENSE)))
-    {
-        throw new RunError(`${SITE_LICENSE} differs from LICENSE (run 'node run.mjs pages sync')`, 1);
-    }
+    const problem = licenseCopyProblem(SITE_LICENSE);
+    if (problem) throw new RunError(`${problem} (run 'node run.mjs pages sync')`, 1);
     console.log('LICENSE copy is current');
+}
+
+// The .nupkg embeds authstack-dotnet's LICENSE and the npm tarball carries authstack-ui's, so the terms on
+// nuget.org and npm are those copies. This file stays the source, and both commands need every clone.
+function missingClones()
+{
+    return REPO_LICENSES.map(dirname).filter(clone => !existsSync(clone)).map(clone => `Missing ${clone} (clone it into repos/)`);
+}
+
+function licenseSync()
+{
+    const missing = missingClones();
+    if (missing.length) throw new RunError(missing.join('\n'), 1);
+    for (const copy of REPO_LICENSES)
+    {
+        copyFileSync(LICENSE, copy);
+        console.log(`LICENSE -> ${copy}`);
+    }
+}
+
+function licenseCheck()
+{
+    const stale = REPO_LICENSES.filter(copy => existsSync(dirname(copy))).map(licenseCopyProblem).filter(Boolean);
+    const problems = [...missingClones(), ...stale];
+    if (stale.length) problems.push("(run 'node run.mjs license sync')");
+    if (problems.length) throw new RunError(problems.join('\n'), 1);
+    console.log('LICENSE copies are current');
 }
 
 const demoBuild = () => exec('dotnet', ['build', DEMO]);
@@ -123,6 +157,8 @@ await main(USAGE, {
     },
     license: {
         key: printKey,
+        sync: licenseSync,
+        check: licenseCheck,
     },
     all: {
         build: () => steps('build', [
@@ -131,7 +167,11 @@ await main(USAGE, {
             ['cli build', npm(CLI, 'npm run build')],
             ['demo build', demoBuild],
         ]),
-        test: () => steps('test', [['dotnet test', dotnet('test')], ['ui test', npm(UI, 'npm test')]]),
+        test: () => steps('test', [
+            ['dotnet test', dotnet('test')],
+            ['ui test', npm(UI, 'npm test')],
+            ['license check', licenseCheck],
+        ]),
     },
     dynamo: {
         start: () =>
