@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: AuthStack Endpoint Contract
-  version: 0.2.0
+  version: '0'
   description: |
     The integration boundary between authstack-ui and any backend implementation.
     Any backend that satisfies this contract is fully compatible with authstack-ui.

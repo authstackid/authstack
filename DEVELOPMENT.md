@@ -6,10 +6,12 @@ For people working on AuthStack itself. Using it in an app is in [README.md](REA
 
 | Repo | Visibility | Purpose |
 |------|------------|---------|
-| `authstackid/authstack` | Private | This repo — the OpenAPI spec in `spec/` (the endpoint contract between `authstack-ui` and any backend), design docs, local dev environment |
-| `authstackid/authstack-ui` | Public | npm package source |
-| `authstackid/authstack-dotnet` | Public | NuGet package source |
-| `authstackid/authstack-demo` | Public | Reference app — clone, configure, get working auth |
+| `authstackid/authstack` | Public | This repo — the OpenAPI spec in `spec/` (the endpoint contract between `authstack-ui` and any backend), design docs, local dev environment |
+| `authstackid/authstack-ui` | Public | npm package source: `@authstackid/authstack-ui` |
+| `authstackid/authstack-dotnet` | Public | NuGet package source: `AuthStackId.AuthStack` |
+| `authstackid/authstack-cli` | Private | CLI for verifying a backend's configuration |
+| `authstackid/authstack-demo` | Private | Reference app — clone, configure, get working auth |
+| `authstackid/pages` | Public | The authstack.id site: home page (`www`) and docs (`docs-site`) |
 
 ## Repository structure
 
@@ -22,7 +24,7 @@ authstack/                      ← this repo
     ├── authstack-dotnet/       ← authstackid/authstack-dotnet
     ├── authstack-cli/          ← authstackid/authstack-cli
     ├── authstack-demo/         ← authstackid/authstack-demo, references the SDKs via local paths
-    └── authstack-pages/        ← the authstack.id site (not a repo yet)
+    └── authstack-pages/        ← authstackid/pages, the authstack.id site
 ```
 
 `repos/` is gitignored. The demo references the SDKs next to it via local paths — no publish step needed during development. When the SDKs stabilize, any app can consume the published packages instead.
@@ -36,6 +38,7 @@ git clone https://github.com/authstackid/authstack-ui repos/authstack-ui
 git clone https://github.com/authstackid/authstack-dotnet repos/authstack-dotnet
 git clone https://github.com/authstackid/authstack-cli repos/authstack-cli
 git clone https://github.com/authstackid/authstack-demo repos/authstack-demo
+git clone https://github.com/authstackid/pages repos/authstack-pages
 ```
 
 ### 2. Configure the demo
