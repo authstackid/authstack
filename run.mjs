@@ -97,12 +97,18 @@ function pagesCheck()
 }
 
 // The .nupkg embeds authstack-dotnet's LICENSE and the npm tarball carries authstack-ui's, so the terms on
-// nuget.org and npm are those copies. This file stays the source, and the check needs every clone.
+// nuget.org and npm are those copies. This file stays the source, and both commands need every clone.
+function missingClones()
+{
+    return REPO_LICENSES.map(dirname).filter(clone => !existsSync(clone)).map(clone => `Missing ${clone} (clone it into repos/)`);
+}
+
 function licenseSync()
 {
+    const missing = missingClones();
+    if (missing.length) throw new RunError(missing.join('\n'), 1);
     for (const copy of REPO_LICENSES)
     {
-        if (!existsSync(dirname(copy))) throw new RunError(`Missing ${dirname(copy)} (clone it into repos/)`, 1);
         copyFileSync(LICENSE, copy);
         console.log(`LICENSE -> ${copy}`);
     }
@@ -110,8 +116,10 @@ function licenseSync()
 
 function licenseCheck()
 {
-    const problems = REPO_LICENSES.map(licenseCopyProblem).filter(Boolean);
-    if (problems.length) throw new RunError(`${problems.join('\n')}\n(run 'node run.mjs license sync')`, 1);
+    const stale = REPO_LICENSES.filter(copy => existsSync(dirname(copy))).map(licenseCopyProblem).filter(Boolean);
+    const problems = [...missingClones(), ...stale];
+    if (stale.length) problems.push("(run 'node run.mjs license sync')");
+    if (problems.length) throw new RunError(problems.join('\n'), 1);
     console.log('LICENSE copies are current');
 }
 
