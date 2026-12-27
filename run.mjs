@@ -18,16 +18,15 @@ const USAGE = `Usage: node run.mjs <target> <command>
   license check       fail if one of those copies differs from this one
   all build|test
 
-  dynamo start        start the shared infra (_local), then provision the authstack tables
-  dynamo stop         remove the authstack table-init container (the shared infra keeps running)
+  dynamo start        start the local infrastructure, then provision the authstack tables
+  dynamo stop         remove the authstack table-init container (the local infrastructure keeps running)
   dynamo view         open the DynamoDB Admin UI
 
   pages sync          copy LICENSE into the authstack.id site (repos/authstack-pages)
   pages check         fail if the site's copy of LICENSE differs from this one
 
-The shared infra (DynamoDB, Mailpit) lives in _local. Start or stop it directly:
-  cd ../_local && docker compose up -d
-  cd ../_local && docker compose down`;
+The local infrastructure (DynamoDB Local, Mailpit) is a Docker Compose project in a
+folder beside this one. Start or stop it there with docker compose up -d or down.`;
 
 const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
