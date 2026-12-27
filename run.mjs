@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { printKey, testPublicKey } from './scripts/license-key.mjs';
-import { exec, main, openUrl, run, RunError } from './scripts/run-lib.mjs';
+import { exec, main, openUrl, portOpen, run, RunError } from './scripts/run-lib.mjs';
 
 const USAGE = `Usage: node run.mjs <target> <command>
 
@@ -18,16 +18,15 @@ const USAGE = `Usage: node run.mjs <target> <command>
   license check       fail if one of those copies differs from this one
   all build|test
 
-  dynamo start        start the shared infra (_local), then provision the authstack tables
-  dynamo stop         remove the authstack table-init container (the shared infra keeps running)
+  dynamo start        provision the authstack tables in the local DynamoDB
+  dynamo stop         remove the authstack table-init container
   dynamo view         open the DynamoDB Admin UI
 
   pages sync          copy LICENSE into the authstack.id site (repos/authstack-pages)
   pages check         fail if the site's copy of LICENSE differs from this one
 
-The shared infra (DynamoDB, Mailpit) lives in _local. Start or stop it directly:
-  cd ../_local && docker compose up -d
-  cd ../_local && docker compose down`;
+dynamo start needs DynamoDB Local running first, on port 8000 and the Docker network
+local-dev; dynamo view needs DynamoDB Admin on port 8001.`;
 
 const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
@@ -37,7 +36,6 @@ const CLI = join(REPOS, 'authstack-cli');
 const CLI_ENTRY = join(CLI, 'dist', 'index.js');
 const DEMO = join(REPOS, 'authstack-demo', 'Demo.csproj');
 const DEMO_DOCKER = join(REPOS, 'authstack-demo', 'docker');
-const LOCAL = join(ROOT, '..', '_local');
 const LICENSE = join(ROOT, 'LICENSE');
 const SITE_LICENSE = join(REPOS, 'authstack-pages', 'www', 'content', 'LICENSE.md');
 const REPO_LICENSES = ['authstack-dotnet', 'authstack-ui', 'authstack-demo'].map(repo => join(REPOS, repo, 'LICENSE'));
@@ -174,9 +172,10 @@ await main(USAGE, {
         ]),
     },
     dynamo: {
-        start: () =>
+        // The table step exits cleanly even when nothing answers, so check DynamoDB Local first.
+        start: async () =>
         {
-            exec('docker', ['compose', 'up', '-d'], { cwd: LOCAL });
+            if (!await portOpen(8000)) throw new RunError('dynamo start needs DynamoDB Local on port 8000: start it first', 1);
             exec('docker', ['compose', '-f', 'dynamo.yml', 'up', '--wait'], { cwd: DEMO_DOCKER });
         },
         stop: () => exec('docker', ['compose', '-f', 'dynamo.yml', 'down'], { cwd: DEMO_DOCKER }),
