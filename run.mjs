@@ -18,15 +18,14 @@ const USAGE = `Usage: node run.mjs <target> <command>
   license check       fail if one of those copies differs from this one
   all build|test
 
-  dynamo start        start the local infrastructure, then provision the authstack tables
-  dynamo stop         remove the authstack table-init container (the local infrastructure keeps running)
+  dynamo start        provision the authstack tables in the local DynamoDB
+  dynamo stop         remove the authstack table-init container
   dynamo view         open the DynamoDB Admin UI
 
   pages sync          copy LICENSE into the authstack.id site (repos/authstack-pages)
   pages check         fail if the site's copy of LICENSE differs from this one
 
-The local infrastructure (DynamoDB Local, Mailpit) is a Docker Compose project in a
-folder beside this one. Start or stop it there with docker compose up -d or down.`;
+dynamo start needs DynamoDB Local running first, on the Docker network local-dev.`;
 
 const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
@@ -36,7 +35,6 @@ const CLI = join(REPOS, 'authstack-cli');
 const CLI_ENTRY = join(CLI, 'dist', 'index.js');
 const DEMO = join(REPOS, 'authstack-demo', 'Demo.csproj');
 const DEMO_DOCKER = join(REPOS, 'authstack-demo', 'docker');
-const LOCAL = join(ROOT, '..', '_local');
 const LICENSE = join(ROOT, 'LICENSE');
 const SITE_LICENSE = join(REPOS, 'authstack-pages', 'www', 'content', 'LICENSE.md');
 const REPO_LICENSES = ['authstack-dotnet', 'authstack-ui', 'authstack-demo'].map(repo => join(REPOS, repo, 'LICENSE'));
@@ -173,11 +171,7 @@ await main(USAGE, {
         ]),
     },
     dynamo: {
-        start: () =>
-        {
-            exec('docker', ['compose', 'up', '-d'], { cwd: LOCAL });
-            exec('docker', ['compose', '-f', 'dynamo.yml', 'up', '--wait'], { cwd: DEMO_DOCKER });
-        },
+        start: () => exec('docker', ['compose', '-f', 'dynamo.yml', 'up', '--wait'], { cwd: DEMO_DOCKER }),
         stop: () => exec('docker', ['compose', '-f', 'dynamo.yml', 'down'], { cwd: DEMO_DOCKER }),
         view: () =>
         {
