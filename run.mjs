@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { printKey, testPublicKey } from './scripts/license-key.mjs';
-import { exec, main, openUrl, run, RunError } from './scripts/run-lib.mjs';
+import { exec, main, openUrl, portOpen, run, RunError } from './scripts/run-lib.mjs';
 
 const USAGE = `Usage: node run.mjs <target> <command>
 
@@ -25,7 +25,8 @@ const USAGE = `Usage: node run.mjs <target> <command>
   pages sync          copy LICENSE into the authstack.id site (repos/authstack-pages)
   pages check         fail if the site's copy of LICENSE differs from this one
 
-dynamo start needs DynamoDB Local running first, on the Docker network local-dev.`;
+dynamo start needs DynamoDB Local running first, on port 8000 and the Docker network
+local-dev; dynamo view needs DynamoDB Admin on port 8001.`;
 
 const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
@@ -171,7 +172,12 @@ await main(USAGE, {
         ]),
     },
     dynamo: {
-        start: () => exec('docker', ['compose', '-f', 'dynamo.yml', 'up', '--wait'], { cwd: DEMO_DOCKER }),
+        // The table step exits cleanly even when nothing answers, so check DynamoDB Local first.
+        start: async () =>
+        {
+            if (!await portOpen(8000)) throw new RunError('dynamo start needs DynamoDB Local on port 8000: start it first', 1);
+            exec('docker', ['compose', '-f', 'dynamo.yml', 'up', '--wait'], { cwd: DEMO_DOCKER });
+        },
         stop: () => exec('docker', ['compose', '-f', 'dynamo.yml', 'down'], { cwd: DEMO_DOCKER }),
         view: () =>
         {
