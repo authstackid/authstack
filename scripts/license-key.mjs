@@ -1,8 +1,8 @@
 // A license key for trying AuthStack locally, signed with a keypair made for it.
 //
-// The portal signs the real keys, and its AuthStack signing key is not made yet. Until it is, a key
-// has to come from somewhere else to see what one changes in the demo, and this is it: a keypair kept
-// in var/ (gitignored), and a key signed with it in the portal's format, `<payload>.<signature>`, the
+// The portal signs the real keys, and a local build is made without the portal's public key, so it
+// trusts none of them. To see what a key changes in the demo, this makes one: a keypair kept in var/
+// (gitignored), and a key signed with it in the portal's format, `<payload>.<signature>`, the
 // payload's claims as JSON in Base64url and an Ed25519 signature over the payload's bytes.
 //
 // A build trusts only the public keys compiled into it, so the demo has to be built with this one:
