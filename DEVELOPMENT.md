@@ -67,3 +67,10 @@ built. `--days <n>` sets the date or the term's end, and `--expired` puts it in 
 The contract between `authstack-ui` and any backend lives in [`spec/`](spec) as an OpenAPI spec (`openapi.yaml`), packaged for npm as `@authstackid/authstack-spec`. Any backend that satisfies it is fully compatible with `authstack-ui`.
 
 Consuming apps never interact with the spec directly — they install the published SDKs, which follow it.
+
+**Changing the contract.** authstack-dotnet's tests check every response
+and every route against `openapi.yaml`, at the commit pinned as
+`AUTHSTACK_SPEC_REF` in its `.github/workflows/ci.yml`. Merge a change to
+the spec here first. Then, in the authstack-dotnet PR that changes the code
+to match, move that pin to the new commit. A weekly run there tests against
+this repo's `main`, and fails while the two differ.
