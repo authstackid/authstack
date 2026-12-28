@@ -8,7 +8,7 @@ For people working on AuthStack itself. Using it in an app is in [README.md](REA
 |------|------------|---------|
 | `authstackid/authstack` | Public | This repo — the OpenAPI spec in `spec/` (the endpoint contract between `authstack-ui` and any backend), design docs, local dev environment |
 | `authstackid/authstack-ui` | Public | npm package source: `@authstackid/authstack-ui` |
-| `authstackid/authstack-dotnet` | Public | NuGet package source: `AuthStackId.AuthStack` |
+| `authstackid/authstack-dotnet` | Public | NuGet package source: `AuthStack` |
 | `authstackid/authstack-cli` | Private | CLI for verifying a backend's configuration |
 | `authstackid/authstack-demo` | Private | Reference app — clone, configure, get working auth |
 | `authstackid/pages` | Public | The authstack.id site: home page (`www`) and docs (`docs-site`) |
