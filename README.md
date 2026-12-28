@@ -75,7 +75,7 @@ packages below are built to it, and the web components work with any backend tha
 
 ### AuthStack for ASP.NET Core
 
-[github.com/authstackid/authstack-dotnet](https://github.com/authstackid/authstack-dotnet)  -  NuGet package `AuthStackId.AuthStack`  -  .NET 10
+[github.com/authstackid/authstack-dotnet](https://github.com/authstackid/authstack-dotnet)  -  NuGet package `AuthStack`  -  .NET 10
 
 The settings go in `appsettings.json`, under `AuthStack`:
 
@@ -107,6 +107,9 @@ reads `FrontendUrl` as written, so trim it there too.
 Register the stores, the hooks and the routes:
 
 ```csharp
+using AuthStack.Endpoints;    // MapOAuthRoutes
+using AuthStack.Extensions;   // AddAuthStack and the calls on it
+
 builder.Services
     .AddAuthStack(builder.Configuration)   // reads the AuthStack section
     .AddDynamoStores(o => o.TablePrefix = "myapp-")
@@ -119,6 +122,9 @@ app.MapOAuthRoutes("authstack");   // mounts /authstack/*
 user:
 
 ```csharp
+using AuthStack.Hooks;    // IAuthStackHooks
+using AuthStack.Models;   // AuthStackUser, AuthStackResult
+
 public sealed class AppAuthHooks : IAuthStackHooks
 {
     public Task<AuthStackResult> OnSignedInAsync(AuthStackUser user, string provider, bool isNew)
@@ -134,6 +140,9 @@ public sealed class AppAuthHooks : IAuthStackHooks
 Your own routes check the access token with the scheme AuthStack sets up:
 
 ```csharp
+using System.Security.Claims;
+using AuthStack.Extensions;   // AddAuthStackJwtBearer
+
 builder.Services.AddAuthentication().AddAuthStackJwtBearer();   // key, issuer and audience from the AuthStack section
 builder.Services.AddAuthorization();
 

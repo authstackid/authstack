@@ -30,7 +30,7 @@ local-dev; dynamo view needs DynamoDB Admin on port 8001.`;
 
 const ROOT = import.meta.dirname;
 const REPOS = join(ROOT, 'repos');
-const SOLUTION = join(REPOS, 'authstack-dotnet', 'AuthStackId.AuthStack.sln');
+const SOLUTION = join(REPOS, 'authstack-dotnet', 'AuthStack.sln');
 const UI = join(REPOS, 'authstack-ui');
 const CLI = join(REPOS, 'authstack-cli');
 const CLI_ENTRY = join(CLI, 'dist', 'index.js');
